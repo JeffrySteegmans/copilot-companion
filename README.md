@@ -17,15 +17,14 @@ Shows GitHub Copilot permission requests on a tablet with Approve / Decline butt
    right path; Windows: %USERPROFILE%\.copilot\hooks\). Options: `--dry-run` to preview,
    `--uninstall` to remove, `--node-path` to pin the absolute node.exe, `--log` to record raw payloads, `--dir <path>` for another folder.
    copilot-hook.example.json shows the same config if you prefer to copy it by hand.
-5. Tap "send test" on the tablet to check the page, then start Copilot CLI.
+5. Check that the tablet page says "connected", then start Copilot CLI.
 
 ## Copilot questions (notification hook)
 
 When Copilot asks you something ("Copilot needs information", with options), the same page shows
 the question and its choices in an amber card. It is display only: answer in the terminal, then
 tap Dismiss (cards also disappear after 10 minutes). This uses Copilot's `notification` hook, wired
-up in copilot-hook.example.json via `hook.js notify`; it never blocks Copilot. Tap "test question"
-to preview. The notification payload fields are not fully documented, so if a card shows raw JSON,
+up in copilot-hook.example.json via `hook.js notify`; it never blocks Copilot. The notification payload fields are not fully documented, so if a card shows raw JSON,
 check which fields Copilot sends and add them to `describeNotice` in server.js.
 
 ## Copilot questions: ping on the tablet, answer in the terminal

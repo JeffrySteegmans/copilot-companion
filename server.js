@@ -305,18 +305,6 @@ const server = http.createServer(async (req, res) => {
     if (i >= 0) { notices.splice(i, 1); broadcast(); }
     return json(res, 200, { ok: true });
   }
-  if (req.method === 'POST' && url.pathname === '/test') {
-    // Fake request so you can try the tablet without Copilot.
-    const dummy = { writeHead() {}, end() {}, on() {}, writableEnded: false };
-    if (url.searchParams.get('kind') === 'question') {
-      announceAsk({ toolName: 'ask_user', toolArgs: {
-        question: 'Q1 (High, PO): an aborted test measurement is already sent today, but with the production heat. Should this story change that?',
-        choices: ['Yes, change to 99999999 with start = test start time', 'No, keep it as is'], allow_freeform: true } }, dummy, 'pretool');
-      return json(res, 200, { ok: true });
-    }
-    enqueue({ toolName: 'bash', toolArgs: { command: 'git push origin main --force' }, cwd: 'C:/src/demo' }, dummy);
-    return json(res, 200, { ok: true });
-  }
   if (req.method === 'POST' && url.pathname === '/focus') {
     let d; try { d = JSON.parse(await readBody(req)); } catch { return json(res, 400, { error: 'bad json' }); }
     const n = notices.find((x) => x.id === d.id);

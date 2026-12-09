@@ -49,8 +49,6 @@
   <span class="dot" id="dot"></span><span id="status">connecting…</span>
   <span class="sp"></span>
   <button id="sound">🔔 sound off</button>
-  <button id="testq">test question</button>
-  <button id="test">send test</button>
 </header>
 <main id="main"><div class="idle">Nothing waiting for approval</div></main>
 <footer id="hist"></footer>
@@ -71,8 +69,6 @@ function beep() {
   } catch {}
 }
 $('sound').onclick = () => { soundOn = !soundOn; $('sound').textContent = soundOn ? '🔔 sound on' : '🔔 sound off'; beep(); };
-$('test').onclick = () => fetch('/test?t=' + T, { method: 'POST' });
-$('testq').onclick = () => fetch('/test?kind=question&t=' + T, { method: 'POST' });
 
 async function decide(id, action, text) {
   await fetch('/decide?t=' + T, { method: 'POST', body: JSON.stringify({ id, action, text }) });
