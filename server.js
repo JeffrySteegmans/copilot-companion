@@ -63,6 +63,37 @@ function describeNotice(p) {
   return { type, title: pick('title') || (type === 'elicitation_dialog' ? 'Copilot needs information' : 'Copilot notification'), message, choices, cwd: p.cwd || '', raw: message ? undefined : p };
 }
 
+
+// Matching a finished tool to its permission card. The card text comes from the notification hook and may word the
+// tool differently ("Read file: C:\\x\\a.md" vs the tool's path), so try the whole summary, then its last path part.
+const norm = (t) => String(t || '').toLowerCase().replace(/[\\/]+/g, '/').replace(/\s+/g, ' ').trim();
+function needlesOf(p) {
+  const args = describe(p).args;
+  const out = new Set();
+  const add = (t) => { t = norm(t); if (t.length >= 3) out.add(t.slice(0, 80)); };
+  const summary = describe(p).summary;
+  add(summary);
+  if (args && typeof args === 'object') for (const k of ['path', 'file_path', 'filePath', 'command', 'cmd', 'url']) if (typeof args[k] === 'string') { add(args[k]); add(args[k].split(/[\\/]/).filter(Boolean).pop()); }
+  return [...out];
+}
+const cardMatches = (n, needles) => { const t = norm(`${n.message} ${n.title}`); return needles.some((x) => t.includes(x)); };
+function dropOlderPermissionCards(key, before) {
+  let n = 0;
+  for (let i = notices.length - 1; i >= 0; i--) if (notices[i].sessionId === key && isPermissionNotice(notices[i]) && notices[i].createdAt < before) { notices.splice(i, 1); n++; }
+  return n > 0;
+}
+function clearPermissionCards(key, needles, onlyNewerThan = 0) {
+  const mine = notices.filter((n) => n.sessionId === key && isPermissionNotice(n) && n.createdAt >= onlyNewerThan);
+  // Several cards open and none matches: another tool may still be waiting for the user, so keep them.
+  const hit = mine.filter((n) => cardMatches(n, needles));
+  // Nothing to match on (tool without a path or command): only safe to guess when exactly one card is open.
+  const drop = hit.length ? hit : (!needles.length && mine.length === 1 ? mine : []);
+  if (!hit.length && mine.length && process.env.LOG_PAYLOADS) {
+    try { fs.appendFileSync(path.join(__dirname, 'hook-payloads.log'), `[unmatched done] needles=${JSON.stringify(needles)} cards=${JSON.stringify(mine.map((n) => n.message))}\n`); } catch {}
+  }
+  for (const n of drop) notices.splice(notices.indexOf(n), 1);
+  return drop.length > 0;
+}
 const isPermissionNotice = (n) => /permission/i.test(`${n.type} ${n.title}`);
 
 function pruneNotices() {
@@ -78,15 +109,9 @@ function touchSession(p, event) {
   const key = sessionKey(p), now = Date.now();
   if (event === 'end') { if (sessions.delete(key)) broadcast(); return; }
   // A tool finished, so its permission card (if any) was answered by Copilot's assistant or the terminal.
-  // Only remove the card for THIS tool: another tool may still be waiting for the user.
   if (event === 'done') {
-    const norm = (t) => String(t || '').toLowerCase().replace(/[\\/]+/g, '/').replace(/\s+/g, ' ').trim();
-    const needle = norm(describe(p).summary).slice(0, 80);
-    const mine = notices.filter((n) => n.sessionId === key && isPermissionNotice(n));
-    // No usable summary: only safe to guess when exactly one card is open for the session.
-    const hit = needle ? mine.filter((n) => norm(`${n.message} ${n.title}`).includes(needle)) : (mine.length === 1 ? mine : []);
-    for (const n of hit) notices.splice(notices.indexOf(n), 1);
-    if (hit.length) broadcast();
+    const needles = needlesOf(p);
+    if (clearPermissionCards(key, needles)) broadcast();
   }
   let s = sessions.get(key);
   if (!s) { s = { id: key, cwd: '', name: '', startedAt: now, lastAt: now, lastTool: '', prompt: '' }; sessions.set(key, s); }
@@ -348,7 +373,11 @@ const server = http.createServer(async (req, res) => {
     // Activity ping from any hook: keeps the session list on the tablet current.
     const body = await readBody(req);
     let payload; try { payload = JSON.parse(body || '{}'); } catch { payload = {}; }
-    touchSession(payload, String(payload._event || 'tool'));
+    const ev = String(payload._event || 'tool');
+    touchSession(payload, ev);
+    // A new tool is starting (preToolUse), so an older permission card of this session was answered one way or another.
+    // The margin keeps parallel tool calls from clearing a card that has only just appeared.
+    if (ev === 'tool' && dropOlderPermissionCards(sessionKey(payload), Date.now() - 2500)) broadcast();
     return json(res, 200, {});
   }
   if (req.method === 'POST' && url.pathname === '/notify') {
