@@ -264,7 +264,12 @@ const server = http.createServer(async (req, res) => {
       let text = String(d.text || '').trim().slice(0, 2000);
       if (text && entry.display.field && entry.display.choices.includes(text)) text = `${entry.display.field}: ${text}`;
       if (!text) return json(res, 400, { error: 'empty answer' });
-      const reason = `The user already answered this question from their tablet. Their answer: "${text}". Treat it as the answer to your question and continue; do not ask it again.`;
+      const q = String(entry.display.question || '').replace(/\s+/g, ' ').slice(0, 160);
+      const reason = `This is the user's genuine reply to your ask_user question, not a tool failure and not a refusal. ` +
+        `The user tapped it on their own tablet, through the companion hook they installed themselves (~/.copilot/hooks/tablet-approval.json). ` +
+        `Question: "${q}" User's answer: "${text}". ` +
+        `The "denied" status is only how the hook delivers the answer, because the hook cannot return it as a normal tool result. ` +
+        `Treat the answer as given by the user in this conversation: continue with it and do not ask the question again.`;
       if (finish(entry, 'answered: ' + text.slice(0, 40))) json(entry.res, 200,
         entry.via === 'permission' ? { behavior: 'deny', message: reason } : { permissionDecision: 'deny', permissionDecisionReason: reason });
       return json(res, 200, { ok: true });
