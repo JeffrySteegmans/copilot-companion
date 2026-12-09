@@ -3,7 +3,8 @@
 //   node install.js              write ~/.copilot/hooks/tablet-approval.json
 //   node install.js --dry-run    show what would be written, change nothing
 //   node install.js --uninstall  remove that file
-// Options: --dir <path>  hooks folder (default ~/.copilot/hooks, or $COPILOT_HOME/hooks)
+// Options: --node-path  use the absolute path of the current node instead of plain "node"
+//          --dir <path>  hooks folder (default ~/.copilot/hooks, or $COPILOT_HOME/hooks)
 //          --log         also record raw hook payloads to hook-payloads.log (for debugging)
 const fs = require('fs');
 const os = require('os');
@@ -24,11 +25,14 @@ if (has('--uninstall')) {
 
 // Forward slashes work on Windows and avoid JSON escaping trouble.
 const hookJs = path.join(__dirname, 'hook.js').replace(/\\/g, '/');
-const nodeBin = process.execPath.replace(/\\/g, '/');
+// Plain "node" on purpose: a command that STARTS with a quoted path (e.g. "C:/Program Files/...")
+// is a parse error in PowerShell. Quoting only the argument works in cmd, PowerShell and sh.
+const nodeBin = has('--node-path') ? process.execPath.replace(/\\/g, '/') : 'node';
+if (/\s/.test(nodeBin)) console.warn('Warning: --node-path contains spaces and may not run under PowerShell. Prefer plain "node" on PATH.');
 const q = (s) => (/\s/.test(s) ? `"${s}"` : s);
 if (/\s/.test(hookJs)) console.warn('Warning: the path contains spaces. It is quoted, but moving this folder to a path without spaces is safer.');
 const prefix = (has('--log') ? (process.platform === 'win32' ? 'set LOG_PAYLOADS=1&& ' : 'LOG_PAYLOADS=1 ') : '');
-const cmd = (mode) => `${prefix}${q(nodeBin)} ${q(hookJs)}${mode ? ' ' + mode : ''}`;
+const cmd = (mode) => `${prefix}${nodeBin} ${q(hookJs)}${mode ? ' ' + mode : ''}`;
 
 const config = {
   version: 1,
