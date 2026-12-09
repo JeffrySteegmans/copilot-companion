@@ -108,9 +108,17 @@ function pruneNotices() {
 const sessionKey = (p) => String((p && (p.sessionId || p.session_id || p.conversationId)) || '') || 'cwd:' + ((p && p.cwd) || '');
 
 // Any hook call proves a session is alive. event: start | end | prompt | tool (default).
+// Subagents (the task tool) report as sessions of their own and may never send sessionEnd. subagentStop removes them;
+// the short tombstone stops a straggling hook call of the finished subagent from adding it back.
+const stopped = new Map(); // key -> time its subagent stopped
+const TOMBSTONE_MS = 5000;
 function touchSession(p, event) {
   if (!p || typeof p !== 'object') return;
   const key = sessionKey(p), now = Date.now();
+  if (event === 'subagentstart') return; // nothing to show: the parent session is already listed
+  if (event === 'subagentstop') { stopped.set(key, now); if (sessions.delete(key)) broadcast(); return; }
+  for (const [k, t] of stopped) if (now - t > TOMBSTONE_MS) stopped.delete(k);
+  if (stopped.has(key) && event !== 'start') return;
   if (event === 'end') { if (sessions.delete(key)) broadcast(); return; }
   // A tool finished, so its permission card (if any) was answered by Copilot's assistant or the terminal.
   if (event === 'done') {

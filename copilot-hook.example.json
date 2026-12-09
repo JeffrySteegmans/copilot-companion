@@ -35,6 +35,12 @@
     "sessionEnd": [
       { "type": "command", "command": "node C:/tools/copilot-tablet/hook.js session end", "timeoutSec": 10 }
     ],
+    "subagentStart": [
+      { "type": "command", "command": "node C:/tools/copilot-tablet/hook.js session subagentstart", "timeoutSec": 10 }
+    ],
+    "subagentStop": [
+      { "type": "command", "command": "node C:/tools/copilot-tablet/hook.js session subagentstop", "timeoutSec": 10 }
+    ],
     "userPromptSubmitted": [
       { "type": "command", "command": "node C:/tools/copilot-tablet/hook.js session prompt", "timeoutSec": 10 }
     ],

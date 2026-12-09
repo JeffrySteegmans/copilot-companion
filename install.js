@@ -43,6 +43,8 @@ const config = {
     postToolUse: [{ type: 'command', command: cmd('done'), timeoutSec: 10 }],
     sessionStart: [{ type: 'command', command: cmd('session start'), timeoutSec: 10 }],
     sessionEnd: [{ type: 'command', command: cmd('session end'), timeoutSec: 10 }],
+    subagentStart: [{ type: 'command', command: cmd('session subagentstart'), timeoutSec: 10 }],
+    subagentStop: [{ type: 'command', command: cmd('session subagentstop'), timeoutSec: 10 }],
     userPromptSubmitted: [{ type: 'command', command: cmd('session prompt'), timeoutSec: 10 }],
     postToolUseFailure: [{ type: 'command', command: cmd('done'), timeoutSec: 10 }],
   },

@@ -12,6 +12,7 @@ const path = require('path');
 // Usage: hook.js            -> permissionRequest hook (waits for a tablet decision)
 //        hook.js notify     -> notification hook (shows a card, never blocks Copilot)
 //        hook.js done       -> postToolUse / postToolUseFailure hook: clears the question card once the question is answered
+//        hook.js session subagentstart|subagentstop -> a subagent began / finished (removes it from the session list)
 //        hook.js ask        -> preToolUse hook: only acts on the question tool, pings the tablet (never blocks)
 const mode = process.argv[2];
 const notify = mode === 'notify';
@@ -131,7 +132,7 @@ process.stdin.on('end', () => {
       if (sess) {
         o._event = process.argv[3] || 'tool';
         // Remember this session's terminal window so tapping the session on the tablet can focus it.
-        if (o._event !== 'end') o._companion = cachedWindow(o._event === 'start');
+        if (o._event !== 'end' && !/^subagent/.test(o._event)) o._companion = cachedWindow(o._event === 'start');
       }
       else if (pingOnly && done) o._event = 'done'; // a tool finished: any permission card for it is stale
       body = JSON.stringify(o);
