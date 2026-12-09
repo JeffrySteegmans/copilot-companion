@@ -36,8 +36,9 @@
   .notice .nm { font-size: 20px; line-height: 1.4; white-space: pre-wrap; -webkit-user-select: text; user-select: text; }
   .notice ul { margin: 0; padding-left: 22px; font-size: 18px; color: var(--text); }
   .notice .na { display: flex; gap: 10px; align-items: center; color: var(--mute); font-size: 13px; }
-  .notice .focus { margin-left: auto; border-color: var(--warn); color: var(--text); font-size: 18px; padding: 12px 18px; }
-  .notice .focus + button { margin-left: 0; }
+  .notice .focus { width: 100%; min-height: 88px; margin: 6px 0 0; border: 0; border-radius: 14px; background: var(--warn); color: #111; font-size: 28px; font-weight: 800; padding: 14px 18px; white-space: normal; box-shadow: 0 0 0 3px #e0a52644; }
+  .notice .focus:active { filter: brightness(1.15); transform: scale(.99); }
+  .notice .focus:disabled { opacity: .75; }
   .notice button { margin-left: auto; background: none; border: 1px solid var(--line); color: var(--mute); border-radius: 8px; padding: 8px 14px; font-size: 14px; }
   footer { color: var(--mute); font-size: 13px; display: flex; gap: 14px; overflow: hidden; white-space: nowrap; }
   footer span b { font-weight: 600; }
@@ -88,6 +89,7 @@ async function dismiss(id) {
   await fetch('/dismiss?t=' + T, { method: 'POST', body: JSON.stringify({ id }) });
 }
 
+const LABEL = '🖥️  Focus CLI on PC';
 function noticeCard(n, solo) {
   const c = document.createElement('div'); c.className = 'notice' + (solo ? ' solo' : '');
   const t = document.createElement('div'); t.className = 'nt'; t.textContent = n.title;
@@ -103,14 +105,14 @@ function noticeCard(n, solo) {
   a.append((n.cwd ? n.cwd + ' · ' : '') + 'answer in the terminal');
   const b = document.createElement('button'); b.textContent = 'Dismiss'; b.onclick = () => dismiss(n.id);
   if (n.canFocus) {
-    const f = document.createElement('button'); f.className = 'focus'; f.textContent = 'Focus CLI on PC';
+    const f = document.createElement('button'); f.className = 'focus'; f.textContent = LABEL;
     f.onclick = async () => {
       f.disabled = true; f.textContent = 'Focusing…';
       try { const r = await (await fetch('/focus?t=' + T, { method: 'POST', body: JSON.stringify({ id: n.id }) })).json(); f.textContent = r.ok ? 'Focused' : 'Could not focus: ' + (r.error || 'unknown'); }
       catch { f.textContent = 'Could not focus'; }
-      setTimeout(() => { f.disabled = false; f.textContent = 'Focus CLI on PC'; }, 8000);
+      setTimeout(() => { f.disabled = false; f.textContent = LABEL; }, 8000);
     };
-    a.append(f);
+    c.append(f);
   }
   a.append(b); c.append(a);
   return c;
