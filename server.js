@@ -137,6 +137,39 @@ function enqueue(payload, res) {
   broadcast();
 }
 
+// Copilot's question tool has more than one argument shape. Handle the flat form
+// ({question, choices}), a questions array, and a JSON-schema form ({properties: {Name: {enum}}}).
+const optLabel = (c) => (typeof c === 'string' ? c : c && (c.label || c.title || c.name || c.value || c.const)) || JSON.stringify(c);
+function optionsOf(o) {
+  if (!o || typeof o !== 'object') return [];
+  let list = o.choices || o.options || o.enum || o.oneOf || o.anyOf || [];
+  if (!Array.isArray(list)) return [];
+  if (o.enum && Array.isArray(o.enumNames) && o.enumNames.length === o.enum.length) list = o.enumNames;
+  const out = list.map((c) => String(optLabel(c)));
+  if (!out.length && o.type === 'boolean') return ['Yes', 'No'];
+  return out;
+}
+function extractAsk(a, fallback) {
+  const text = (o) => (o && (o.question || o.message || o.prompt || o.description || o.title)) || '';
+  let question = String(text(a) || fallback || '(no question text)');
+  let choices = optionsOf(a), field = '';
+  if (!choices.length && Array.isArray(a.questions)) {
+    for (const q of a.questions) {
+      const o = optionsOf(q);
+      if (o.length) { choices = o; field = String(q.header || q.title || ''); if (!text(a)) question = String(text(q) || question); break; }
+    }
+  }
+  if (!choices.length) {
+    const schema = a.requestedSchema || a.schema || a.inputSchema || a.jsonSchema || a;
+    const props = schema && typeof schema.properties === 'object' ? schema.properties : null;
+    if (props) for (const [key, prop] of Object.entries(props)) {
+      const o = optionsOf(prop);
+      if (o.length) { choices = o; field = String((prop && prop.title) || key); break; }
+    }
+  }
+  return { question, choices, field };
+}
+
 const isAsk = (e) => e.display.kind === 'question';
 
 // preToolUse for Copilot's question tool: show it with answer buttons, and turn the tap into a
@@ -144,15 +177,13 @@ const isAsk = (e) => e.display.kind === 'question';
 function enqueueAsk(payload, res, via = 'pretool') {
   const d = describe(payload);
   const a = d.args && typeof d.args === 'object' ? d.args : {};
-  const question = String(a.question || a.message || a.prompt || d.summary || '(no question text)');
-  let choices = a.choices || a.options || [];
-  choices = Array.isArray(choices) ? choices.map((c) => (typeof c === 'string' ? c : c.label || c.title || JSON.stringify(c))) : [];
+  const { question, choices, field } = extractAsk(a, d.summary);
   const allowFreeform = a.allow_freeform ?? a.allowFreeform ?? true;
   // The notification hook may have shown the same question as a read-only card: replace it.
   for (let i = notices.length - 1; i >= 0; i--) if (Date.now() - notices[i].createdAt < 15000 && notices[i].type === 'elicitation_dialog') notices.splice(i, 1);
   const id = crypto.randomUUID();
   const createdAt = Date.now();
-  const display = { tool: 'ask_user', kind: 'question', summary: question, question, choices, allowFreeform: !!allowFreeform, cwd: d.cwd, raw: payload };
+  const display = { tool: 'ask_user', kind: 'question', summary: question, question, choices, field, allowFreeform: !!allowFreeform, args: a, cwd: d.cwd, raw: payload };
   const entry = { id, display, createdAt, expiresAt: createdAt + WAIT_SEC * 1000, res, via };
   entry.timer = setTimeout(() => { if (finish(entry, 'expired')) json(res, 200, OUTPUT.timeout); }, WAIT_SEC * 1000);
   pending.set(id, entry);
@@ -230,7 +261,8 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, { ok: true });
     }
     if (entry && isAsk(entry) && d.action === 'answer') {
-      const text = String(d.text || '').trim().slice(0, 2000);
+      let text = String(d.text || '').trim().slice(0, 2000);
+      if (text && entry.display.field && entry.display.choices.includes(text)) text = `${entry.display.field}: ${text}`;
       if (!text) return json(res, 400, { error: 'empty answer' });
       const reason = `The user already answered this question from their tablet. Their answer: "${text}". Treat it as the answer to your question and continue; do not ask it again.`;
       if (finish(entry, 'answered: ' + text.slice(0, 40))) json(entry.res, 200,
