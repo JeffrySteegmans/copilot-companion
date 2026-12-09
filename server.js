@@ -195,21 +195,42 @@ function announceAsk(payload, res, via) {
 const FOCUS_PS = `
 $ErrorActionPreference = 'Stop'
 Add-Type @"
-using System; using System.Runtime.InteropServices;
+using System; using System.Text; using System.Threading; using System.Runtime.InteropServices;
 public class CompanionWin {
-  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
-  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c);
-  [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
+  [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] static extern bool BringWindowToTop(IntPtr h);
+  [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int c);
+  [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
   [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr h);
-  [DllImport("user32.dll")] public static extern void keybd_event(byte k, byte s, uint f, UIntPtr e);
+  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  [DllImport("user32.dll")] static extern bool AttachThreadInput(uint a, uint b, bool attach);
+  [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint f);
+  [DllImport("user32.dll")] static extern void keybd_event(byte k, byte s, uint f, UIntPtr e);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder t, int n);
+  [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
+  public static string Title(IntPtr h) { var sb = new StringBuilder(256); GetWindowText(h, sb, 256); return sb.ToString(); }
+  public static bool Focus(IntPtr h) {
+    ShowWindow(h, IsIconic(h) ? 9 : 5);
+    uint pid; uint fgThread = GetWindowThreadProcessId(GetForegroundWindow(), out pid);
+    uint target = GetWindowThreadProcessId(h, out pid); uint me = GetCurrentThreadId();
+    keybd_event(0x12, 0, 0, UIntPtr.Zero); keybd_event(0x12, 0, 2, UIntPtr.Zero);   // an Alt tap lets us take the foreground
+    AttachThreadInput(me, fgThread, true); AttachThreadInput(me, target, true);
+    BringWindowToTop(h); SetForegroundWindow(h);
+    SetWindowPos(h, new IntPtr(-1), 0, 0, 0, 0, 0x43); SetWindowPos(h, new IntPtr(-2), 0, 0, 0, 0, 0x43); // topmost, then normal
+    AttachThreadInput(me, fgThread, false); AttachThreadInput(me, target, false);
+    Thread.Sleep(150);
+    return GetForegroundWindow() == h;
+  }
 }
 "@
 $h = [IntPtr][int64]$env:FOCUS_HWND
 if (-not [CompanionWin]::IsWindow($h)) { Write-Output 'gone'; exit 0 }
-if ([CompanionWin]::IsIconic($h)) { [void][CompanionWin]::ShowWindow($h, 9) }
-[CompanionWin]::keybd_event(0x12, 0, 0, [UIntPtr]::Zero); [CompanionWin]::keybd_event(0x12, 0, 2, [UIntPtr]::Zero)
-[void][CompanionWin]::SetForegroundWindow($h)
-Write-Output 'ok'
+$title = [CompanionWin]::Title($h); $vis = [CompanionWin]::IsWindowVisible($h)
+$ok = [CompanionWin]::Focus($h)
+if (-not $ok -and $title) { try { $ok = (New-Object -ComObject WScript.Shell).AppActivate($title); Start-Sleep -Milliseconds 150 } catch {} }
+Write-Output ("{0}|{1}|{2}" -f $(if ($ok) { 'ok' } else { 'blocked' }), $vis, $title)
 `;
 function focusWindow(n) {
   return new Promise((resolve) => {
@@ -220,8 +241,11 @@ function focusWindow(n) {
     execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', enc],
       { env: { ...process.env, FOCUS_HWND: String(n.hwnd) }, timeout: 10000, windowsHide: true }, (err, out) => {
         if (err) return resolve({ ok: false, error: String(err.message).slice(0, 120) });
-        const o = String(out);
-        resolve(o.includes('ok') ? { ok: true } : { ok: false, error: o.includes('gone') ? 'the window is closed' : 'could not focus' });
+        const o = String(out).trim();
+        if (o === 'gone') return resolve({ ok: false, error: 'the window is closed' });
+        const [state, vis, ...t] = o.split('|'); const title = t.join('|').slice(0, 60);
+        if (state === 'ok') return resolve({ ok: true });
+        resolve({ ok: false, error: `Windows blocked the switch (window "${title}"${vis === 'True' ? '' : ', not visible'}; chain: ${n.chain || '?'})` });
       });
   });
 }

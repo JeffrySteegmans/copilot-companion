@@ -112,7 +112,7 @@ function noticeCard(n, solo) {
       f.disabled = true; f.textContent = 'Focusing…';
       try { const r = await (await fetch('/focus?t=' + T, { method: 'POST', body: JSON.stringify({ id: n.id }) })).json(); f.textContent = r.ok ? 'Focused' : 'Could not focus: ' + (r.error || 'unknown'); }
       catch { f.textContent = 'Could not focus'; }
-      setTimeout(() => { f.disabled = false; f.textContent = 'Focus CLI on PC'; }, 3000);
+      setTimeout(() => { f.disabled = false; f.textContent = 'Focus CLI on PC'; }, 8000);
     };
     a.append(f);
   }
