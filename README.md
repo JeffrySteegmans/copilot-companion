@@ -19,6 +19,28 @@ Shows GitHub Copilot permission requests on a tablet with Approve / Decline butt
    copilot-hook.example.json shows the same config if you prefer to copy it by hand.
 5. Check that the tablet page says "connected", then start Copilot CLI.
 
+## Tablet over USB (when the PC and tablet are on different networks)
+
+If the PC is on a corporate network and the tablet on a guest network, the tablet cannot reach the PC.
+A USB cable works around that, because the traffic never touches Wi-Fi (Android only, tested target: Galaxy Tab A7 Lite).
+
+1. Tablet: Settings > About tablet > Software information, tap Build number 7 times. Then Settings >
+   Developer options > turn on USB debugging.
+2. PC: unzip Google's Android platform-tools (adb). No installer; add the folder to PATH or use `--adb <path>`.
+3. Start `node server.js`, connect the cable, accept "Allow USB debugging?" on the tablet.
+4. Run `npm run usb` (or `node usb.js`). It maps the tablet's `localhost:4777` to the PC and prints
+   `http://localhost:4777/?t=<token>`. Open that on the tablet (or set it as Fully Kiosk start URL).
+5. Unplugging the cable drops the mapping: run `npm run usb` again after replugging.
+   `node usb.js --remove` removes it. Uses PORT if you changed it.
+
+The tablet can stay on the guest Wi-Fi or have none; the cable also charges it. It needs the PC to allow USB
+data and adb. Locked-down laptops sometimes block both. The server must listen on 0.0.0.0 or 127.0.0.1
+(the default is fine); a HOST set to a LAN IP only will not be reachable through the cable.
+
+Fallback: Bluetooth tethering (tablet: Settings > Connections > Mobile Hotspot and Tethering > Bluetooth
+tethering; PC: pair, then "Join a Personal Area Network"), then open the PC's address on that link instead
+of `localhost`. Less reliable, and some endpoint-security tools object to a second network interface.
+
 ## Active sessions list
 
 Under "Nothing waiting for approval" the tablet lists the Copilot sessions it has heard from: folder name,

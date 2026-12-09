@@ -4,7 +4,7 @@
   "private": true,
   "description": "Approve or decline GitHub Copilot permission requests from a tablet",
   "main": "server.js",
-  "scripts": { "start": "node server.js", "install-hook": "node install.js", "uninstall-hook": "node install.js --uninstall" },
+  "scripts": { "start": "node server.js", "usb": "node usb.js", "install-hook": "node install.js", "uninstall-hook": "node install.js --uninstall" },
   "engines": { "node": ">=18" },
   "dependencies": { "qrcode-terminal": "^0.12.0" }
 }
