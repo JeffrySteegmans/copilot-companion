@@ -49,6 +49,17 @@ flat output above. To verify, run the server with `LOG_PAYLOADS=1` in the hook's
 The agent sees the answer as a denied tool call, which models normally handle fine, but it is a
 workaround rather than a supported feature.
 
+### Why the CLI says "Denied by preToolUse hook"
+
+Copilot hooks cannot hand back a tool result. Denying the call with the answer in the reason is the
+only way to give the agent your tablet answer without the CLI prompting too, and Copilot labels it
+"Denied by preToolUse hook". Some models treat that as not coming from you. `hook.js context` is
+registered as a `sessionStart` hook and adds a note to the session saying such messages are your
+genuine replies. It needs no server. Copilot's hooks reference documents `additionalContext` for
+`sessionStart`, but how strongly the model follows the note is not guaranteed. Re-run `node install.js`
+and start a new Copilot session to pick it up. If the agent still ignores your answers, put the same
+sentence in your `AGENTS.md` or `.github/copilot-instructions.md`.
+
 ## Troubleshooting
 
 If Copilot says a `preToolUse` hook errored and denied a tool call, remove it right away with
