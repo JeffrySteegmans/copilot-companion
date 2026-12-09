@@ -40,6 +40,18 @@
   .notice .focus:active { filter: brightness(1.15); transform: scale(.99); }
   .notice .focus:disabled { opacity: .75; }
   .notice button { margin-left: auto; background: none; border: 1px solid var(--line); color: var(--mute); border-radius: 8px; padding: 8px 14px; font-size: 14px; }
+  .idle.compact { flex: 0 0 auto; padding: 18px 0 6px; }
+  .sessions { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 10px; }
+  .sessions h2 { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--mute); }
+  .sess { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 16px; display: grid; grid-template-columns: auto 1fr auto; gap: 2px 12px; align-items: center; }
+  .sess .sd { width: 12px; height: 12px; border-radius: 50%; background: var(--mute); grid-row: 1 / span 2; }
+  .sess .sd.working { background: var(--ok); animation: pulse 1.4s ease-in-out infinite; }
+  .sess .sd.waiting, .sess .sd.asking { background: var(--warn); }
+  @keyframes pulse { 50% { opacity: .35; } }
+  .sess .sn { font-size: 20px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sess .ss { font-size: 14px; color: var(--mute); white-space: nowrap; }
+  .sess .ss.waiting, .sess .ss.asking { color: var(--warn); }
+  .sess .sp2 { grid-column: 2 / span 2; font-size: 14px; color: var(--mute); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   footer { color: var(--mute); font-size: 13px; display: flex; gap: 14px; overflow: hidden; white-space: nowrap; }
   footer span b { font-weight: 600; }
   .approved b, .auto-allowed b, .answered b { color: var(--ok); } .declined b { color: var(--no); } .expired b, .abandoned b, .left b { color: var(--warn); }
@@ -57,7 +69,7 @@
 <script>
 const T = new URLSearchParams(location.search).get('t') || '';
 const $ = (id) => document.getElementById(id);
-let state = { pending: [], notices: [], history: [], now: Date.now() };
+let state = { pending: [], notices: [], sessions: [], history: [], now: Date.now() };
 let skew = 0, seen = new Set(), soundOn = false, ctx;
 
 function beep() {
@@ -133,6 +145,32 @@ function noticeCard(n, solo) {
   return c;
 }
 
+function ago(ms) {
+  const s = Math.max(0, Math.round(ms / 1000));
+  if (s < 60) return s + 's ago';
+  if (s < 3600) return Math.round(s / 60) + ' min ago';
+  return Math.round(s / 3600) + ' h ago';
+}
+function sessionsEl() {
+  const list = state.sessions || [];
+  const box = document.createElement('div'); box.className = 'sessions';
+  const h = document.createElement('h2'); h.textContent = `Active Copilot sessions (${list.length})`; box.append(h);
+  const now = Date.now() - skew;
+  for (const s of list) {
+    const st = s.waiting ? 'waiting' : s.asking ? 'asking' : (now - s.lastAt < 45000 ? 'working' : 'idle');
+    const label = { waiting: 'Waiting for approval', asking: 'Asking a question', working: 'Working' + (s.lastTool ? ' · ' + s.lastTool : ''), idle: 'Idle · ' + ago(now - s.lastAt) }[st];
+    const c = document.createElement('div'); c.className = 'sess';
+    const d = document.createElement('span'); d.className = 'sd ' + st;
+    const n = document.createElement('div'); n.className = 'sn'; n.textContent = s.name || s.cwd || s.id; n.title = s.cwd;
+    const l = document.createElement('div'); l.className = 'ss ' + st; l.textContent = label;
+    c.append(d, n, l);
+    const sub = s.prompt || s.cwd;
+    if (sub) { const p = document.createElement('div'); p.className = 'sp2'; p.textContent = sub; c.append(p); }
+    box.append(c);
+  }
+  return box;
+}
+
 function render() {
   const main = $('main');
   const p = state.pending[0];
@@ -140,7 +178,11 @@ function render() {
   for (const n of notices) if (!seen.has(n.id)) { seen.add(n.id); beep(); if (navigator.vibrate) navigator.vibrate([200, 100, 200]); }
   if (!p) {
     main.innerHTML = '';
-    if (!notices.length) main.innerHTML = '<div class="idle">Nothing waiting for approval</div>';
+    if (!notices.length) {
+      const hasSess = (state.sessions || []).length > 0;
+      main.innerHTML = '<div class="idle' + (hasSess ? ' compact' : '') + '">Nothing waiting for approval</div>';
+      if (hasSess) main.append(sessionsEl());
+    }
     notices.forEach((n, k) => main.append(noticeCard(n, k === 0)));
   }
   else {
@@ -175,6 +217,9 @@ function renderHist() {
     $('hist').append(s);
   }
 }
+
+// Refresh the "working / idle · 3 min ago" labels while the page is idle.
+setInterval(() => { if (!state.pending[0] && !(state.notices || []).length) render(); }, 15000);
 
 setInterval(() => {
   const p = state.pending[0], bar = $('bar');

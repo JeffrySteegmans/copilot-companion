@@ -29,6 +29,15 @@
         "timeoutSec": 10
       }
     ],
+    "sessionStart": [
+      { "type": "command", "command": "node C:/tools/copilot-tablet/hook.js session start", "timeoutSec": 10 }
+    ],
+    "sessionEnd": [
+      { "type": "command", "command": "node C:/tools/copilot-tablet/hook.js session end", "timeoutSec": 10 }
+    ],
+    "userPromptSubmitted": [
+      { "type": "command", "command": "node C:/tools/copilot-tablet/hook.js session prompt", "timeoutSec": 10 }
+    ],
     "postToolUseFailure": [
       {
         "type": "command",

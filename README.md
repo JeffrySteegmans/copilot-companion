@@ -19,6 +19,17 @@ Shows GitHub Copilot permission requests on a tablet with Approve / Decline butt
    copilot-hook.example.json shows the same config if you prefer to copy it by hand.
 5. Check that the tablet page says "connected", then start Copilot CLI.
 
+## Active sessions list
+
+Under "Nothing waiting for approval" the tablet lists the Copilot sessions it has heard from: folder name,
+what it is doing (working / waiting for approval / asking a question / idle), and the last prompt. It is built
+from hook calls only: `sessionStart`, `sessionEnd` and `userPromptSubmitted` (`hook.js session start|end|prompt`)
+plus a quiet activity ping from the existing `preToolUse` and `postToolUse` hooks. Run `node install.js` again
+and restart Copilot to pick up the new hooks. Sessions are keyed by the session id when Copilot sends one,
+otherwise by folder (two sessions in one folder then show as one). A session that never sends `sessionEnd`
+(terminal closed) drops off after 3 hours without activity. Sessions started before the server was running only
+appear after their next hook call.
+
 ## Copilot questions (notification hook)
 
 When Copilot asks you something ("Copilot needs information", with options), the same page shows
