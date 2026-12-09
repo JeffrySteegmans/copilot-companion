@@ -69,6 +69,10 @@ otherwise by folder (two sessions in one folder then show as one). A session tha
 (terminal closed) drops off after 3 hours without activity. Sessions started before the server was running only
 appear after their next hook call.
 
+Tap a session in the list to bring its terminal window to the front on the PC (Windows only, same mechanism
+as "Focus CLI on PC"). The hook looks up the window on `sessionStart` and caches it per Copilot process in the temp
+folder, so a session that started before you installed this needs a new prompt (or a restart) before it can be focused.
+
 ## Copilot questions (notification hook)
 
 When Copilot asks you something ("Copilot needs information", with options), the same page shows

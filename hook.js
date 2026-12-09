@@ -82,6 +82,16 @@ function findWindow() {
   return info;
 }
 
+// The window lookup costs a PowerShell start, so cache it per parent process (the Copilot CLI) in the temp folder.
+// sessionStart refreshes it; later prompts reuse it.
+function cachedWindow(refresh) {
+  const file = path.join(require('os').tmpdir(), `copilot-companion-win-${process.ppid}.json`);
+  if (!refresh) { try { const c = JSON.parse(fs.readFileSync(file, 'utf8')); if (c && c.hwnd) return c; } catch {} }
+  const info = findWindow();
+  if (info.hwnd) { try { fs.writeFileSync(file, JSON.stringify(info)); } catch {} }
+  return info;
+}
+
 // ASSIST_FIRST is on by default (set ASSIST_FIRST=0 to hold requests for the tablet instead): Copilot's own approval (rules, assisted/LLM mode) must answer before we involve the tablet.
 // permissionRequest fires BEFORE that flow, so holding the request here would always ask you first.
 // Instead pass straight through (empty output); if Copilot still has to ask, the notification hook shows the card.
@@ -118,7 +128,11 @@ process.stdin.on('end', () => {
     const o = JSON.parse(body);
     if (o && typeof o === 'object') {
       if (/^ask_?user$/i.test(String(o.toolName || o.tool_name || '')) && !pingOnly) o._companion = findWindow();
-      if (sess) o._event = process.argv[3] || 'tool';
+      if (sess) {
+        o._event = process.argv[3] || 'tool';
+        // Remember this session's terminal window so tapping the session on the tablet can focus it.
+        if (o._event !== 'end') o._companion = cachedWindow(o._event === 'start');
+      }
       else if (pingOnly && done) o._event = 'done'; // a tool finished: any permission card for it is stale
       body = JSON.stringify(o);
     }
