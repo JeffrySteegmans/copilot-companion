@@ -95,8 +95,23 @@ function noticeCard(n, solo) {
   const t = document.createElement('div'); t.className = 'nt'; t.textContent = n.title;
   const m = document.createElement('div'); m.className = 'nm';
   m.textContent = n.message || JSON.stringify(n.raw, null, 2);
-  c.append(t, m);
-  if (n.choices && n.choices.length) {
+  c.append(t);
+  if (n.questions && n.questions.length > 1) {
+    // Several questions in one call: list them all (the answered count is not visible to hooks).
+    const ol = document.createElement('ol'); ol.style.cssText = 'margin:0;padding-left:26px;font-size:18px;display:flex;flex-direction:column;gap:6px';
+    for (const q of n.questions) {
+      const li = document.createElement('li');
+      const head = document.createElement('b'); head.textContent = q.header || q.question || '(question)';
+      li.append(head);
+      if (q.header && q.question && q.question !== q.header) li.append(': ' + q.question);
+      if (q.choices && q.choices.length) { const o = document.createElement('div'); o.style.cssText = 'font-size:14px;color:var(--mute)'; o.textContent = q.choices.join(' · '); li.append(o); }
+      ol.append(li);
+    }
+    c.append(ol);
+  } else {
+    c.append(m);
+  }
+  if (!(n.questions && n.questions.length > 1) && n.choices && n.choices.length) {
     const ul = document.createElement('ul');
     for (const ch of n.choices) { const li = document.createElement('li'); li.textContent = ch; ul.append(li); }
     c.append(ul);
