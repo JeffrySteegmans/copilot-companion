@@ -13,10 +13,38 @@ Shows GitHub Copilot permission requests on a tablet with Approve / Decline butt
    The first run creates token.txt; hook.js reads the same file.
    A QR code is printed too: scan it with the tablet camera and open the link.
 3. Allow the port in Windows Firewall (private networks), default 4777.
-4. Copy copilot-hook.example.json to ~/.copilot/hooks/tablet-approval.json
-   (Windows: %USERPROFILE%\.copilot\hooks\) and fix the path to hook.js.
-   Use forward slashes and avoid spaces in the path.
+4. Install the hooks: `node install.js` (writes ~/.copilot/hooks/tablet-approval.json with the
+   right path; Windows: %USERPROFILE%\.copilot\hooks\). Options: `--dry-run` to preview,
+   `--uninstall` to remove, `--log` to record raw payloads, `--dir <path>` for another folder.
+   copilot-hook.example.json shows the same config if you prefer to copy it by hand.
 5. Tap "send test" on the tablet to check the page, then start Copilot CLI.
+
+## Copilot questions (notification hook)
+
+When Copilot asks you something ("Copilot needs information", with options), the same page shows
+the question and its choices in an amber card. It is display only: answer in the terminal, then
+tap Dismiss (cards also disappear after 10 minutes). This uses Copilot's `notification` hook, wired
+up in copilot-hook.example.json via `hook.js notify`; it never blocks Copilot. Tap "test question"
+to preview. The notification payload fields are not fully documented, so if a card shows raw JSON,
+check which fields Copilot sends and add them to `describeNotice` in server.js.
+
+## Answering Copilot's questions from the tablet (experimental)
+
+`hook.js ask` is registered as a `preToolUse` hook. It ignores every tool except `ask_user`. For
+that tool the tablet shows the question with a button per choice, a text box for free-form answers
+and "Answer in the terminal instead". Your tap makes the hook return
+`{"permissionDecision":"deny","permissionDecisionReason":"The user answered ... <answer>"}`, so the
+agent receives your answer as the tool result and carries on. No tap within WAIT_SEC: Copilot shows
+its normal question in the terminal. When this is active the read-only card from the notification
+hook is replaced by the answerable one.
+
+This relies on details that could not be checked against Copilot's docs: the tool is named
+`ask_user`, its args contain `question` / `choices` / `allow_freeform`, and `preToolUse` accepts the
+flat output above. To verify, run the server with `LOG_PAYLOADS=1` in the hook's environment
+(or edit the hook command to `set LOG_PAYLOADS=1&& node ... hook.js ask`) and look at
+`hook-payloads.log`. If names differ, adjust `enqueueAsk` in server.js and the regex in hook.js.
+The agent sees the answer as a denied tool call, which models normally handle fine, but it is a
+workaround rather than a supported feature.
 
 ## Behaviour
 
