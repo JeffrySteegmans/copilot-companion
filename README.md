@@ -1,8 +1,25 @@
-# Copilot tablet approvals
+# Copilot Companion
 
-Shows GitHub Copilot permission requests on a tablet with Approve / Decline buttons.
+[![License: MIT](https://img.shields.io/github/license/JeffrySteegmans/copilot-companion)](LICENSE)
+[![Node.js >= 18](https://img.shields.io/badge/node-%3E%3D18-339933?logo=node.js&logoColor=white)](https://nodejs.org)
+![Platform: Windows](https://img.shields.io/badge/platform-Windows-0078D6?logo=windows&logoColor=white)
 
-    Copilot -> hook.js -> server.js (PC) -> tablet page -> your tap -> back to Copilot
+A small companion for [GitHub Copilot CLI](https://github.com/features/copilot/cli) that puts its
+permission requests, questions and active sessions on a tablet, so you can keep an eye on a long-running
+agent without staying at the terminal.
+
+It is a tiny Node server (one runtime dependency, for the QR code) plus Copilot CLI hooks. The hooks send what
+Copilot is doing to the server, and the server shows it on a web page you open on the tablet.
+
+- **Approve or decline** permission requests with one tap (see [Behaviour](#behaviour) for how this
+  works alongside Copilot's own assisted permissions).
+- **See Copilot's questions** with their options and jump to the right terminal window (Windows).
+- **See active sessions** on the idle screen, with the last tool and prompt.
+- **Works across networks** over USB if the PC and tablet cannot reach each other.
+
+```
+Copilot -> hook.js -> server.js (PC) -> tablet page -> your tap -> back to Copilot
+```
 
 ## Setup (Node 18+ on the PC)
 
