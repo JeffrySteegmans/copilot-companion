@@ -63,6 +63,8 @@ function describeNotice(p) {
   return { type, title: pick('title') || (type === 'elicitation_dialog' ? 'Copilot needs information' : 'Copilot notification'), message, choices, cwd: p.cwd || '', raw: message ? undefined : p };
 }
 
+const isPermissionNotice = (n) => /permission/i.test(`${n.type} ${n.title}`);
+
 function pruneNotices() {
   const cutoff = Date.now() - NOTICE_TTL_MS;
   for (let i = notices.length - 1; i >= 0; i--) if (notices[i].createdAt < cutoff) notices.splice(i, 1);
@@ -75,14 +77,16 @@ function touchSession(p, event) {
   if (!p || typeof p !== 'object') return;
   const key = sessionKey(p), now = Date.now();
   if (event === 'end') { if (sessions.delete(key)) broadcast(); return; }
-  // A tool finished, so Copilot's own approval (or the terminal) already answered any permission card for this session.
+  // A tool finished, so its permission card (if any) was answered by Copilot's assistant or the terminal.
+  // Only remove the card for THIS tool: another tool may still be waiting for the user.
   if (event === 'done') {
-    const before = notices.length;
-    for (let i = notices.length - 1; i >= 0; i--) {
-      const n = notices[i];
-      if (n.sessionId === key && /permission/i.test(`${n.type} ${n.title}`)) notices.splice(i, 1);
-    }
-    if (notices.length !== before) broadcast();
+    const norm = (t) => String(t || '').toLowerCase().replace(/[\\/]+/g, '/').replace(/\s+/g, ' ').trim();
+    const needle = norm(describe(p).summary).slice(0, 80);
+    const mine = notices.filter((n) => n.sessionId === key && isPermissionNotice(n));
+    // No usable summary: only safe to guess when exactly one card is open for the session.
+    const hit = needle ? mine.filter((n) => norm(`${n.message} ${n.title}`).includes(needle)) : (mine.length === 1 ? mine : []);
+    for (const n of hit) notices.splice(notices.indexOf(n), 1);
+    if (hit.length) broadcast();
   }
   let s = sessions.get(key);
   if (!s) { s = { id: key, cwd: '', name: '', startedAt: now, lastAt: now, lastTool: '', prompt: '' }; sessions.set(key, s); }
