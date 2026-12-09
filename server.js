@@ -83,6 +83,7 @@ function broadcast() {
 function finish(entry, outcome) {
   if (!pending.delete(entry.id)) return false;
   clearTimeout(entry.timer);
+  if (entry.display.kind === 'question' && !/^answered/.test(outcome)) lastAskEndAt = Date.now();
   history.unshift({ tool: entry.display.tool, summary: entry.display.summary.slice(0, 120), outcome, at: Date.now() });
   history.length = Math.min(history.length, 30);
   broadcast();
@@ -108,8 +109,17 @@ const json = (res, code, obj) => {
   res.end(JSON.stringify(obj));
 };
 
+const isAskTool = (name) => /^ask_?user$/i.test(String(name || ''));
+
 function enqueue(payload, res) {
   const display = describe(payload);
+  // Copilot's question tool can reach us as a permission request too: show it as a question,
+  // not as Approve / Decline.
+  if (isAskTool(display.tool)) {
+    // The preToolUse hook just handed this question back to the terminal: don't ask twice.
+    if (Date.now() - lastAskEndAt < 15000) return json(res, 200, OUTPUT.timeout);
+    return enqueueAsk(payload, res, 'permission');
+  }
   if (AUTO_ALLOW && AUTO_ALLOW.test(display.tool)) {
     history.unshift({ tool: display.tool, summary: display.summary.slice(0, 120), outcome: 'auto-allowed', at: Date.now() });
     broadcast();
@@ -131,7 +141,7 @@ const isAsk = (e) => e.display.kind === 'question';
 
 // preToolUse for Copilot's question tool: show it with answer buttons, and turn the tap into a
 // "deny" whose reason carries the answer, so the agent receives it instead of the terminal prompt.
-function enqueueAsk(payload, res) {
+function enqueueAsk(payload, res, via = 'pretool') {
   const d = describe(payload);
   const a = d.args && typeof d.args === 'object' ? d.args : {};
   const question = String(a.question || a.message || a.prompt || d.summary || '(no question text)');
@@ -143,7 +153,7 @@ function enqueueAsk(payload, res) {
   const id = crypto.randomUUID();
   const createdAt = Date.now();
   const display = { tool: 'ask_user', kind: 'question', summary: question, question, choices, allowFreeform: !!allowFreeform, cwd: d.cwd, raw: payload };
-  const entry = { id, display, createdAt, expiresAt: createdAt + WAIT_SEC * 1000, res };
+  const entry = { id, display, createdAt, expiresAt: createdAt + WAIT_SEC * 1000, res, via };
   entry.timer = setTimeout(() => { if (finish(entry, 'expired')) json(res, 200, OUTPUT.timeout); }, WAIT_SEC * 1000);
   pending.set(id, entry);
   res.on('close', () => { if (!res.writableEnded) finish(entry, 'abandoned'); });
@@ -151,6 +161,7 @@ function enqueueAsk(payload, res) {
   broadcast();
 }
 let lastAskAt = 0;
+let lastAskEndAt = 0; // last time a question was left to the terminal / expired
 
 const page = fs.readFileSync(path.join(__dirname, 'index.html'));
 
@@ -221,10 +232,9 @@ const server = http.createServer(async (req, res) => {
     if (entry && isAsk(entry) && d.action === 'answer') {
       const text = String(d.text || '').trim().slice(0, 2000);
       if (!text) return json(res, 400, { error: 'empty answer' });
-      if (finish(entry, 'answered: ' + text.slice(0, 40))) json(entry.res, 200, {
-        permissionDecision: 'deny',
-        permissionDecisionReason: `The user already answered this question from their tablet. Their answer: "${text}". Treat it as the answer to your question and continue; do not ask it again.`,
-      });
+      const reason = `The user already answered this question from their tablet. Their answer: "${text}". Treat it as the answer to your question and continue; do not ask it again.`;
+      if (finish(entry, 'answered: ' + text.slice(0, 40))) json(entry.res, 200,
+        entry.via === 'permission' ? { behavior: 'deny', message: reason } : { permissionDecision: 'deny', permissionDecisionReason: reason });
       return json(res, 200, { ok: true });
     }
     if (!entry || isAsk(entry) || !OUTPUT[d.action] || d.action === 'timeout') return json(res, 404, { error: 'unknown or expired request' });

@@ -40,9 +40,7 @@
   .choices { display: flex; flex-direction: column; gap: 10px; }
   .choices button { min-height: 72px; border: 1px solid var(--warn); background: #e0a52622; color: var(--text); border-radius: 14px; font-size: 22px; font-weight: 600; padding: 10px 16px; text-align: left; }
   .choices button:active { filter: brightness(1.3); }
-  .free { display: flex; gap: 10px; }
-  .free input { flex: 1; min-width: 0; height: 64px; border-radius: 14px; border: 1px solid var(--line); background: #0a0c10; color: var(--text); font-size: 20px; padding: 0 14px; -webkit-user-select: text; user-select: text; }
-  .free button { height: 64px; padding: 0 22px; border: 0; border-radius: 14px; background: var(--warn); color: #111; font-size: 20px; font-weight: 700; }
+  .choices .typeown { min-height: 56px; border: 1px dashed var(--mute); background: none; color: var(--mute); font-size: 18px; font-weight: 500; }
   footer { color: var(--mute); font-size: 13px; display: flex; gap: 14px; overflow: hidden; white-space: nowrap; }
   footer span b { font-weight: 600; }
   .approved b, .auto-allowed b, .answered b { color: var(--ok); } .declined b { color: var(--no); } .expired b, .abandoned b, .left b { color: var(--warn); }
@@ -146,19 +144,12 @@ function render() {
         b.onclick = () => { box.querySelectorAll('button').forEach((x) => (x.disabled = true)); decide(p.id, 'answer', ch); };
         box.append(b);
       }
-      if (p.display.allowFreeform) {
-        const f = document.createElement('div'); f.className = 'free';
-        const inp = document.createElement('input'); inp.placeholder = 'Type your answer…';
-        const go = document.createElement('button'); go.textContent = 'Send';
-        const send = () => { if (inp.value.trim()) { go.disabled = true; decide(p.id, 'answer', inp.value); } };
-        go.onclick = send; inp.onkeydown = (e) => e.key === 'Enter' && send();
-        f.append(inp, go); box.append(f);
-      }
-      const sk = document.createElement('div'); sk.className = 'btns';
-      const b = document.createElement('button'); b.className = 'stop'; b.textContent = 'Answer in the terminal instead';
-      b.onclick = () => { b.disabled = true; decide(p.id, 'skip'); };
-      sk.append(b);
-      main.append(card, box, sk);
+      // Free-form answers are typed on the PC: hand the question back to the terminal.
+      const f = document.createElement('button'); f.className = 'typeown';
+      f.textContent = p.display.allowFreeform ? 'Or type your own answer on the PC…' : 'Answer in the terminal instead';
+      f.onclick = () => { box.querySelectorAll('button').forEach((x) => (x.disabled = true)); decide(p.id, 'skip'); };
+      box.append(f);
+      main.append(card, box);
       renderHist(); return;
     }
     const btns = document.createElement('div'); btns.className = 'btns';
