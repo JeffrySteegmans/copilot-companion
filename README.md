@@ -38,7 +38,10 @@ the ping.
 `hook.js ask` is registered as a `preToolUse` hook and ignores every tool except `ask_user`. For that tool
 it returns nothing, and the `permissionRequest` hook returns an approval, so the terminal asks you straight
 away instead of after a timeout. Both hooks fire for one question; the tablet shows it once. The card goes
-away when you tap Dismiss, when the agent moves on to its next tool request, or after 10 minutes.
+away when the question is answered or cancelled in the terminal (`hook.js done`, registered as `postToolUse`
+and `postToolUseFailure`; it only reacts to `ask_user`), when the agent moves on to its next tool request, when
+you tap Dismiss, or after 10 minutes. Whether Copilot fires those hooks for `ask_user` is not verified; if the
+card stays after you answered, the next tool request still clears it.
 
 **Focus CLI on PC** (Windows only, experimental): when the hook runs it walks up its parent processes to the first
 one with a window and sends that window handle to the server (it has to do this while the hook is running,

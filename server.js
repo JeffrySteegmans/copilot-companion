@@ -291,6 +291,14 @@ const server = http.createServer(async (req, res) => {
     broadcast();
     return json(res, 200, {});
   }
+  if (req.method === 'POST' && url.pathname === '/done') {
+    // The question tool finished (answered or cancelled in the terminal): its card is stale.
+    await readBody(req);
+    const before = notices.length;
+    for (let i = notices.length - 1; i >= 0; i--) if (notices[i].type === 'question' || notices[i].type === 'elicitation_dialog') notices.splice(i, 1);
+    if (notices.length !== before) broadcast();
+    return json(res, 200, {});
+  }
   if (req.method === 'POST' && url.pathname === '/dismiss') {
     let d; try { d = JSON.parse(await readBody(req)); } catch { return json(res, 400, { error: 'bad json' }); }
     const i = notices.findIndex((n) => n.id === d.id);

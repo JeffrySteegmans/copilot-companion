@@ -40,6 +40,8 @@ const config = {
     permissionRequest: [{ type: 'command', command: cmd(''), timeoutSec: 60 }],
     preToolUse: [{ type: 'command', command: cmd('ask'), timeoutSec: 60 }],
     notification: [{ type: 'command', command: cmd('notify'), timeoutSec: 10 }],
+    postToolUse: [{ type: 'command', command: cmd('done'), timeoutSec: 10 }],
+    postToolUseFailure: [{ type: 'command', command: cmd('done'), timeoutSec: 10 }],
   },
 };
 const text = JSON.stringify(config, null, 2) + '\n';
