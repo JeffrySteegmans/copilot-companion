@@ -82,10 +82,10 @@ function findWindow() {
   return info;
 }
 
-// ASSIST_FIRST=1: Copilot's own approval (rules, assisted/LLM mode) must answer before we involve the tablet.
+// ASSIST_FIRST is on by default (set ASSIST_FIRST=0 to hold requests for the tablet instead): Copilot's own approval (rules, assisted/LLM mode) must answer before we involve the tablet.
 // permissionRequest fires BEFORE that flow, so holding the request here would always ask you first.
 // Instead pass straight through (empty output); if Copilot still has to ask, the notification hook shows the card.
-const assistFirst = /^(1|true|yes|on)$/i.test(process.env.ASSIST_FIRST || '');
+const assistFirst = !/^(0|false|no|off)$/i.test(process.env.ASSIST_FIRST || '');
 const isPermission = !notify && !ask && !done && !sess;
 if (assistFirst && isPermission) process.exit(0);
 
