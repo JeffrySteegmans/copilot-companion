@@ -51,8 +51,18 @@ workaround rather than a supported feature.
 If Copilot says a `preToolUse` hook errored and denied a tool call, remove it right away with
 `node install.js --uninstall`. Copilot treats a failing `preToolUse` hook as a denial, unlike
 `permissionRequest`, which just falls back to the normal prompt. To see the real error, run the
-hook command from the config in the same shell Copilot uses:
-`echo {"toolName":"view"} | node C:/path/to/hook.js ask` should print nothing and exit 0.
+hook command from the config in the same shell Copilot uses. It should print nothing and exit 0.
+
+PowerShell:
+
+    '{"toolName":"view"}' | node C:/path/to/hook.js ask
+
+cmd.exe:
+
+    echo {"toolName":"view"} | node C:/path/to/hook.js ask
+
+(Typing `echo {"toolName":"view"} | ...` in PowerShell is a parse error. That is PowerShell's
+quoting, not the hook.)
 
 ## Behaviour
 
