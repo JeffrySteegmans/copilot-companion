@@ -60,6 +60,14 @@ genuine replies. It needs no server. Copilot's hooks reference documents `additi
 and start a new Copilot session to pick it up. If the agent still ignores your answers, put the same
 sentence in your `AGENTS.md` or `.github/copilot-instructions.md`.
 
+### Experiment: `ANSWER_MODE=allow`
+
+By default a tablet answer denies the question tool and carries the answer in the reason. Start the
+server with `ANSWER_MODE=allow` (PowerShell: `$env:ANSWER_MODE='allow'; node server.js`) to return an
+approval with the answer in the same reason field instead. This is untested: Copilot's docs don't say
+whether the reason is passed on with an allow, and the CLI will most likely still show its own question,
+because an allowed tool still runs. Try it once and see; unset it to go back to the default.
+
 ## Troubleshooting
 
 If Copilot says a `preToolUse` hook errored and denied a tool call, remove it right away with
