@@ -75,6 +75,15 @@ function touchSession(p, event) {
   if (!p || typeof p !== 'object') return;
   const key = sessionKey(p), now = Date.now();
   if (event === 'end') { if (sessions.delete(key)) broadcast(); return; }
+  // A tool finished, so Copilot's own approval (or the terminal) already answered any permission card for this session.
+  if (event === 'done') {
+    const before = notices.length;
+    for (let i = notices.length - 1; i >= 0; i--) {
+      const n = notices[i];
+      if (n.sessionId === key && /permission/i.test(`${n.type} ${n.title}`)) notices.splice(i, 1);
+    }
+    if (notices.length !== before) broadcast();
+  }
   let s = sessions.get(key);
   if (!s) { s = { id: key, cwd: '', name: '', startedAt: now, lastAt: now, lastTool: '', prompt: '' }; sessions.set(key, s); }
   s.lastAt = now;
@@ -342,7 +351,7 @@ const server = http.createServer(async (req, res) => {
     touchSession(payload, 'tool');
     const n = describeNotice(payload);
     if (n.type === 'elicitation_dialog' && Date.now() - lastAskAt < 15000) return json(res, 200, {});
-    notices.unshift({ id: crypto.randomUUID(), createdAt: Date.now(), ...n });
+    notices.unshift({ id: crypto.randomUUID(), createdAt: Date.now(), sessionId: sessionKey(payload), ...n });
     notices.length = Math.min(notices.length, 20);
     broadcast();
     return json(res, 200, {});
