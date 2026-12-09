@@ -40,11 +40,12 @@ it returns nothing, and the `permissionRequest` hook returns an approval, so the
 away instead of after a timeout. Both hooks fire for one question; the tablet shows it once. The card goes
 away when you tap Dismiss, when the agent moves on to its next tool request, or after 10 minutes.
 
-**Focus CLI on PC** (Windows only, experimental): the hook tells the server which process started it. The
-button walks up that process tree to the first process with a window and brings that window to the front,
-so you can tap it on the tablet and then type. It focuses the window, not the tab, so with several
+**Focus CLI on PC** (Windows only, experimental): when the hook runs it walks up its parent processes to the first
+one with a window and sends that window handle to the server (it has to do this while the hook is running,
+because its parent shell exits right after). The button brings that window to the front, so you can tap it
+on the tablet and then type. It focuses the window, not the tab, so with several
 Windows Terminal tabs in one window it may land on the wrong tab. If Windows refuses to switch windows
-the taskbar icon may only flash. The button shows the reason when it fails.
+the taskbar icon may only flash. The button shows the reason when it fails; "no window found" lists the processes the hook walked through.
 
 This relies on details that could not be checked against Copilot's docs: the tool is named `ask_user`
 and its arguments contain `question` plus `choices` or a form schema. To verify, set `LOG_PAYLOADS=1`

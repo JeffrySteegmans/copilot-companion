@@ -174,7 +174,8 @@ function announceAsk(payload, res, via) {
   const d = describe(payload);
   const a = d.args && typeof d.args === 'object' ? d.args : {};
   const { question, choices, field } = extractAsk(a, d.summary);
-  const pid = Number(payload && payload._companion && payload._companion.ppid) || 0;
+  const comp = (payload && payload._companion) || {};
+  const hwnd = Number(comp.hwnd) || 0, chain = String(comp.chain || '').slice(0, 200);
   const now = Date.now();
   lastAskAt = now;
   // Both hooks fire for one question: show it once.
@@ -182,15 +183,15 @@ function announceAsk(payload, res, via) {
   if (!dup) {
     // The notification hook may have shown the same question as a plain card: replace it.
     for (let i = notices.length - 1; i >= 0; i--) if (now - notices[i].createdAt < 15000 && notices[i].type === 'elicitation_dialog') notices.splice(i, 1);
-    notices.unshift({ id: crypto.randomUUID(), createdAt: now, type: 'question', title: 'Copilot asks', message: question, choices, field, cwd: d.cwd || '', pid, canFocus: process.platform === 'win32' && pid > 0 });
+    notices.unshift({ id: crypto.randomUUID(), createdAt: now, type: 'question', title: 'Copilot asks', message: question, choices, field, cwd: d.cwd || '', hwnd, chain, canFocus: process.platform === 'win32' && !!comp.ppid });
     notices.length = Math.min(notices.length, 20);
     broadcast();
-  } else if (pid && !dup.pid) { dup.pid = pid; dup.canFocus = process.platform === 'win32'; broadcast(); }
+  } else if (hwnd && !dup.hwnd) { dup.hwnd = hwnd; dup.chain = chain; broadcast(); }
   json(res, 200, via === 'permission' ? OUTPUT.allow : {});
 }
 
-// Bring the terminal window that runs this Copilot session to the front (Windows only). Walks up the process
-// tree from the hook's parent until it finds a process with a window, then focuses that window.
+// Bring the terminal window that runs this Copilot session to the front (Windows only). The hook found the
+// window handle while its parent processes were alive; here we only focus it.
 const FOCUS_PS = `
 $ErrorActionPreference = 'Stop'
 Add-Type @"
@@ -199,32 +200,28 @@ public class CompanionWin {
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
   [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c);
   [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr h);
   [DllImport("user32.dll")] public static extern void keybd_event(byte k, byte s, uint f, UIntPtr e);
 }
 "@
-$p = [int]$env:FOCUS_PID; $h = [IntPtr]::Zero
-for ($i = 0; $i -lt 15 -and $p -gt 0; $i++) {
-  $proc = Get-Process -Id $p -ErrorAction SilentlyContinue
-  if ($proc -and $proc.MainWindowHandle -ne 0) { $h = $proc.MainWindowHandle; break }
-  $c = Get-CimInstance Win32_Process -Filter "ProcessId=$p" -ErrorAction SilentlyContinue
-  if (-not $c) { break }
-  $p = [int]$c.ParentProcessId
-}
-if ($h -eq [IntPtr]::Zero) { Write-Output 'nowindow'; exit 0 }
+$h = [IntPtr][int64]$env:FOCUS_HWND
+if (-not [CompanionWin]::IsWindow($h)) { Write-Output 'gone'; exit 0 }
 if ([CompanionWin]::IsIconic($h)) { [void][CompanionWin]::ShowWindow($h, 9) }
 [CompanionWin]::keybd_event(0x12, 0, 0, [UIntPtr]::Zero); [CompanionWin]::keybd_event(0x12, 0, 2, [UIntPtr]::Zero)
 [void][CompanionWin]::SetForegroundWindow($h)
 Write-Output 'ok'
 `;
-function focusWindow(pid) {
+function focusWindow(n) {
   return new Promise((resolve) => {
     if (process.platform !== 'win32') return resolve({ ok: false, error: 'only supported on Windows' });
+    if (!n.hwnd) return resolve({ ok: false, error: 'no window found' + (n.chain ? ' (processes: ' + n.chain + ')' : ' (run "node install.js" again so the hook can look it up)') });
     const { execFile } = require('child_process');
     const enc = Buffer.from(FOCUS_PS, 'utf16le').toString('base64');
     execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', enc],
-      { env: { ...process.env, FOCUS_PID: String(pid) }, timeout: 10000, windowsHide: true }, (err, out) => {
+      { env: { ...process.env, FOCUS_HWND: String(n.hwnd) }, timeout: 10000, windowsHide: true }, (err, out) => {
         if (err) return resolve({ ok: false, error: String(err.message).slice(0, 120) });
-        resolve(String(out).includes('ok') ? { ok: true } : { ok: false, error: 'no window found' });
+        const o = String(out);
+        resolve(o.includes('ok') ? { ok: true } : { ok: false, error: o.includes('gone') ? 'the window is closed' : 'could not focus' });
       });
   });
 }
@@ -291,8 +288,8 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'POST' && url.pathname === '/focus') {
     let d; try { d = JSON.parse(await readBody(req)); } catch { return json(res, 400, { error: 'bad json' }); }
     const n = notices.find((x) => x.id === d.id);
-    if (!n || !n.pid) return json(res, 404, { ok: false, error: 'unknown card' });
-    return json(res, 200, await focusWindow(n.pid));
+    if (!n) return json(res, 404, { ok: false, error: 'unknown card' });
+    return json(res, 200, await focusWindow(n));
   }
   if (req.method === 'POST' && url.pathname === '/decide') {
     let d; try { d = JSON.parse(await readBody(req)); } catch { return json(res, 400, { error: 'bad json' }); }
