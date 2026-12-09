@@ -8,6 +8,13 @@
         "timeoutSec": 60
       }
     ],
+    "preToolUse": [
+      {
+        "type": "command",
+        "command": "node C:/tools/copilot-tablet/hook.js ask",
+        "timeoutSec": 60
+      }
+    ],
     "notification": [
       {
         "type": "command",

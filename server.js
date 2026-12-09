@@ -127,6 +127,31 @@ function enqueue(payload, res) {
   broadcast();
 }
 
+const isAsk = (e) => e.display.kind === 'question';
+
+// preToolUse for Copilot's question tool: show it with answer buttons, and turn the tap into a
+// "deny" whose reason carries the answer, so the agent receives it instead of the terminal prompt.
+function enqueueAsk(payload, res) {
+  const d = describe(payload);
+  const a = d.args && typeof d.args === 'object' ? d.args : {};
+  const question = String(a.question || a.message || a.prompt || d.summary || '(no question text)');
+  let choices = a.choices || a.options || [];
+  choices = Array.isArray(choices) ? choices.map((c) => (typeof c === 'string' ? c : c.label || c.title || JSON.stringify(c))) : [];
+  const allowFreeform = a.allow_freeform ?? a.allowFreeform ?? true;
+  // The notification hook may have shown the same question as a read-only card: replace it.
+  for (let i = notices.length - 1; i >= 0; i--) if (Date.now() - notices[i].createdAt < 15000 && notices[i].type === 'elicitation_dialog') notices.splice(i, 1);
+  const id = crypto.randomUUID();
+  const createdAt = Date.now();
+  const display = { tool: 'ask_user', kind: 'question', summary: question, question, choices, allowFreeform: !!allowFreeform, cwd: d.cwd, raw: payload };
+  const entry = { id, display, createdAt, expiresAt: createdAt + WAIT_SEC * 1000, res };
+  entry.timer = setTimeout(() => { if (finish(entry, 'expired')) json(res, 200, OUTPUT.timeout); }, WAIT_SEC * 1000);
+  pending.set(id, entry);
+  res.on('close', () => { if (!res.writableEnded) finish(entry, 'abandoned'); });
+  lastAskAt = Date.now();
+  broadcast();
+}
+let lastAskAt = 0;
+
 const page = fs.readFileSync(path.join(__dirname, 'index.html'));
 
 const server = http.createServer(async (req, res) => {
@@ -153,10 +178,17 @@ const server = http.createServer(async (req, res) => {
     let payload; try { payload = JSON.parse(body || '{}'); } catch { payload = { raw: body }; }
     return enqueue(payload, res);
   }
+  if (req.method === 'POST' && url.pathname === '/ask') {
+    const body = await readBody(req);
+    let payload; try { payload = JSON.parse(body || '{}'); } catch { payload = { raw: body }; }
+    return enqueueAsk(payload, res);
+  }
   if (req.method === 'POST' && url.pathname === '/notify') {
     const body = await readBody(req);
     let payload; try { payload = JSON.parse(body || '{}'); } catch { payload = { raw: body }; }
-    notices.unshift({ id: crypto.randomUUID(), createdAt: Date.now(), ...describeNotice(payload) });
+    const n = describeNotice(payload);
+    if (n.type === 'elicitation_dialog' && (Date.now() - lastAskAt < 15000 || [...pending.values()].some(isAsk))) return json(res, 200, {});
+    notices.unshift({ id: crypto.randomUUID(), createdAt: Date.now(), ...n });
     notices.length = Math.min(notices.length, 20);
     broadcast();
     return json(res, 200, {});
@@ -171,12 +203,9 @@ const server = http.createServer(async (req, res) => {
     // Fake request so you can try the tablet without Copilot.
     const dummy = { writeHead() {}, end() {}, on() {}, writableEnded: false };
     if (url.searchParams.get('kind') === 'question') {
-      notices.unshift({ id: crypto.randomUUID(), createdAt: Date.now(), ...describeNotice({
-        notification_type: 'elicitation_dialog',
-        message: 'Round 1 of 5. Q1 (High, PO): an aborted test measurement is already sent today, but with the production heat. Should this story change that?',
-        choices: ['Yes, change to 99999999 with start = test start time', 'No, keep it as is'],
-      }) });
-      broadcast();
+      enqueueAsk({ toolName: 'ask_user', toolArgs: {
+        question: 'Q1 (High, PO): an aborted test measurement is already sent today, but with the production heat. Should this story change that?',
+        choices: ['Yes, change to 99999999 with start = test start time', 'No, keep it as is'], allow_freeform: true } }, dummy);
       return json(res, 200, { ok: true });
     }
     enqueue({ toolName: 'bash', toolArgs: { command: 'git push origin main --force' }, cwd: 'C:/src/demo' }, dummy);
@@ -185,7 +214,20 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'POST' && url.pathname === '/decide') {
     let d; try { d = JSON.parse(await readBody(req)); } catch { return json(res, 400, { error: 'bad json' }); }
     const entry = pending.get(d.id);
-    if (!entry || !OUTPUT[d.action] || d.action === 'timeout') return json(res, 404, { error: 'unknown or expired request' });
+    if (entry && isAsk(entry) && d.action === 'skip') {
+      if (finish(entry, 'left to terminal')) json(entry.res, 200, OUTPUT.timeout);
+      return json(res, 200, { ok: true });
+    }
+    if (entry && isAsk(entry) && d.action === 'answer') {
+      const text = String(d.text || '').trim().slice(0, 2000);
+      if (!text) return json(res, 400, { error: 'empty answer' });
+      if (finish(entry, 'answered: ' + text.slice(0, 40))) json(entry.res, 200, {
+        permissionDecision: 'deny',
+        permissionDecisionReason: `The user already answered this question from their tablet. Their answer: "${text}". Treat it as the answer to your question and continue; do not ask it again.`,
+      });
+      return json(res, 200, { ok: true });
+    }
+    if (!entry || isAsk(entry) || !OUTPUT[d.action] || d.action === 'timeout') return json(res, 404, { error: 'unknown or expired request' });
     const outcome = d.action === 'allow' ? 'approved' : d.action === 'stop' ? 'declined + stopped' : 'declined';
     if (finish(entry, outcome)) json(entry.res, 200, OUTPUT[d.action]);
     return json(res, 200, { ok: true });
