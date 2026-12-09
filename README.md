@@ -65,7 +65,8 @@ what it is doing (working / waiting for approval / asking a question / idle), an
 from hook calls only: `sessionStart`, `sessionEnd` and `userPromptSubmitted` (`hook.js session start|end|prompt`)
 plus a quiet activity ping from the existing `preToolUse` and `postToolUse` hooks. Run `node install.js` again
 and restart Copilot to pick up the new hooks. Sessions are keyed by the session id when Copilot sends one,
-otherwise by folder (two sessions in one folder then show as one). A session that never sends `sessionEnd`
+otherwise by folder (two sessions in one folder then show as one). Subagents (the `task` tool) show up as sessions of their own, so `subagentStop` (`hook.js session subagentstop`) removes them
+when they finish; run `node install.js` again and restart Copilot to add that hook. A session that never sends `sessionEnd`
 (terminal closed) drops off after 3 hours without activity. Sessions started before the server was running only
 appear after their next hook call.
 
