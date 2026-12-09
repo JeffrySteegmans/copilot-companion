@@ -163,7 +163,22 @@ function extractAsk(a, fallback) {
       if (o.length) { choices = o; field = String((prop && prop.title) || key); break; }
     }
   }
-  return { question, choices, field };
+  return { question, choices, field, questions: allQuestions(a, question, choices, field) };
+}
+// Every question in the call, so the card can say how many there are and list them all.
+function allQuestions(a, question, choices, field) {
+  const text = (o) => String((o && (o.question || o.message || o.prompt || o.description || o.title)) || '');
+  const out = [];
+  if (Array.isArray(a.questions) && a.questions.length) {
+    for (const q of a.questions) out.push({ header: String((q && (q.header || q.title)) || ''), question: text(q), choices: optionsOf(q) });
+  } else {
+    const schema = a.requestedSchema || a.schema || a.inputSchema || a.jsonSchema || a;
+    const props = schema && typeof schema.properties === 'object' && schema.properties ? Object.entries(schema.properties) : [];
+    if (props.length > 1) {
+      for (const [key, p] of props) out.push({ header: String((p && p.title) || key), question: text(p), choices: optionsOf(p) });
+    }
+  }
+  return out.length > 1 ? out : [{ header: field, question, choices }];
 }
 
 // Copilot's question tool. A hook cannot hand back an answer, so the tablet only pings you with the question
@@ -173,7 +188,7 @@ let lastAskAt = 0;
 function announceAsk(payload, res, via) {
   const d = describe(payload);
   const a = d.args && typeof d.args === 'object' ? d.args : {};
-  const { question, choices, field } = extractAsk(a, d.summary);
+  const { question, choices, field, questions } = extractAsk(a, d.summary);
   const comp = (payload && payload._companion) || {};
   const hwnd = Number(comp.hwnd) || 0, chain = String(comp.chain || '').slice(0, 200);
   const now = Date.now();
@@ -183,7 +198,7 @@ function announceAsk(payload, res, via) {
   if (!dup) {
     // The notification hook may have shown the same question as a plain card: replace it.
     for (let i = notices.length - 1; i >= 0; i--) if (now - notices[i].createdAt < 15000 && notices[i].type === 'elicitation_dialog') notices.splice(i, 1);
-    notices.unshift({ id: crypto.randomUUID(), createdAt: now, type: 'question', title: 'Copilot asks', message: question, choices, field, cwd: d.cwd || '', hwnd, chain, canFocus: process.platform === 'win32' && !!comp.ppid });
+    notices.unshift({ id: crypto.randomUUID(), createdAt: now, type: 'question', title: questions.length > 1 ? `Copilot asks · ${questions.length} questions` : 'Copilot asks', message: question, choices, field, questions, cwd: d.cwd || '', hwnd, chain, canFocus: process.platform === 'win32' && !!comp.ppid });
     notices.length = Math.min(notices.length, 20);
     broadcast();
   } else if (hwnd && !dup.hwnd) { dup.hwnd = hwnd; dup.chain = chain; broadcast(); }
