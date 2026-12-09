@@ -171,11 +171,19 @@ function sessionsEl() {
   return box;
 }
 
+const PERMISSION_BEEP_DELAY_MS = 1500;
+function alertUser() { beep(); if (navigator.vibrate) navigator.vibrate([200, 100, 200]); }
+
 function render() {
   const main = $('main');
   const p = state.pending[0];
   const notices = state.notices || [];
-  for (const n of notices) if (!seen.has(n.id)) { seen.add(n.id); beep(); if (navigator.vibrate) navigator.vibrate([200, 100, 200]); }
+  for (const n of notices) if (!seen.has(n.id)) {
+    seen.add(n.id);
+    // Permission cards often vanish at once (Copilot's assistant approves): only alert if one is still there after a moment.
+    if (/permission/i.test(`${n.type} ${n.title}`)) setTimeout(() => { if ((state.notices || []).some((x) => x.id === n.id)) alertUser(); }, PERMISSION_BEEP_DELAY_MS);
+    else alertUser();
+  }
   if (!p) {
     main.innerHTML = '';
     if (!notices.length) {
