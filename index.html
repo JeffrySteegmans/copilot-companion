@@ -171,7 +171,7 @@ function sessionsEl() {
   return box;
 }
 
-const PERMISSION_DELAY_MS = 1500;
+const PERMISSION_DELAY_MS = 3000;
 const firstSeen = new Map();
 const isPermissionNotice = (n) => /permission/i.test(`${n.type} ${n.title}`);
 function alertUser() { beep(); if (navigator.vibrate) navigator.vibrate([200, 100, 200]); }
