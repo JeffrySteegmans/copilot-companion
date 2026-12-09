@@ -36,12 +36,9 @@
   .notice .nm { font-size: 20px; line-height: 1.4; white-space: pre-wrap; -webkit-user-select: text; user-select: text; }
   .notice ul { margin: 0; padding-left: 22px; font-size: 18px; color: var(--text); }
   .notice .na { display: flex; gap: 10px; align-items: center; color: var(--mute); font-size: 13px; }
+  .notice .focus { margin-left: auto; border-color: var(--warn); color: var(--text); font-size: 18px; padding: 12px 18px; }
+  .notice .focus + button { margin-left: 0; }
   .notice button { margin-left: auto; background: none; border: 1px solid var(--line); color: var(--mute); border-radius: 8px; padding: 8px 14px; font-size: 14px; }
-  .choices { display: flex; flex-direction: column; gap: 10px; }
-  .choices button { min-height: 72px; border: 1px solid var(--warn); background: #e0a52622; color: var(--text); border-radius: 14px; font-size: 22px; font-weight: 600; padding: 10px 16px; text-align: left; }
-  .choices button:active { filter: brightness(1.3); }
-  .choices .declineq { min-height: 64px; border: 0; background: var(--no); color: #fff; font-size: 24px; font-weight: 700; }
-  .choices .typeown { min-height: 56px; border: 1px dashed var(--mute); background: none; color: var(--mute); font-size: 18px; font-weight: 500; }
   footer { color: var(--mute); font-size: 13px; display: flex; gap: 14px; overflow: hidden; white-space: nowrap; }
   footer span b { font-weight: 600; }
   .approved b, .auto-allowed b, .answered b { color: var(--ok); } .declined b { color: var(--no); } .expired b, .abandoned b, .left b { color: var(--warn); }
@@ -109,6 +106,16 @@ function noticeCard(n, solo) {
   const a = document.createElement('div'); a.className = 'na';
   a.append((n.cwd ? n.cwd + ' · ' : '') + 'answer in the terminal');
   const b = document.createElement('button'); b.textContent = 'Dismiss'; b.onclick = () => dismiss(n.id);
+  if (n.canFocus) {
+    const f = document.createElement('button'); f.className = 'focus'; f.textContent = 'Focus CLI on PC';
+    f.onclick = async () => {
+      f.disabled = true; f.textContent = 'Focusing…';
+      try { const r = await (await fetch('/focus?t=' + T, { method: 'POST', body: JSON.stringify({ id: n.id }) })).json(); f.textContent = r.ok ? 'Focused' : 'Could not focus: ' + (r.error || 'unknown'); }
+      catch { f.textContent = 'Could not focus'; }
+      setTimeout(() => { f.disabled = false; f.textContent = 'Focus CLI on PC'; }, 3000);
+    };
+    a.append(f);
+  }
   a.append(b); c.append(a);
   return c;
 }
@@ -129,37 +136,13 @@ function render() {
     main.innerHTML = '';
     const card = document.createElement('div'); card.className = 'req' + (fresh ? ' flash' : '');
     const top = document.createElement('div'); top.className = 'top';
-    const tool = document.createElement('div'); tool.className = 'tool'; tool.textContent = p.display.kind === 'question' ? 'Copilot asks' : p.display.tool;
+    const tool = document.createElement('div'); tool.className = 'tool'; tool.textContent = p.display.tool;
     const cwd = document.createElement('div'); cwd.className = 'cwd'; cwd.textContent = p.display.cwd;
     const cnt = document.createElement('div'); cnt.className = 'count'; cnt.textContent = state.pending.length > 1 ? `+${state.pending.length - 1} more waiting` : '';
     top.append(tool, cwd, cnt);
     const pre = document.createElement('pre'); pre.textContent = pretty(p.display);
     const bar = document.createElement('div'); bar.className = 'bar'; bar.id = 'bar';
     card.append(top, pre, bar);
-    if (p.display.kind === 'question') {
-      pre.textContent = p.display.question;
-      pre.style.flex = '0 1 auto'; pre.style.fontFamily = 'system-ui, sans-serif'; pre.style.fontSize = '22px';
-      const box = document.createElement('div'); box.className = 'choices';
-      if (!p.display.choices.length && p.display.args) {
-        const dbg = document.createElement('pre'); dbg.style.flex = '0 1 auto'; dbg.style.maxHeight = '30vh'; dbg.style.fontSize = '12px';
-        dbg.textContent = 'No answer options found in:\n' + JSON.stringify(p.display.args, null, 2); card.append(dbg);
-      }
-      for (const ch of p.display.choices) {
-        const b = document.createElement('button'); b.textContent = ch;
-        b.onclick = () => { box.querySelectorAll('button').forEach((x) => (x.disabled = true)); decide(p.id, 'answer', ch); };
-        box.append(b);
-      }
-      // Free-form answers are typed on the PC: hand the question back to the terminal.
-      const f = document.createElement('button'); f.className = 'typeown';
-      f.textContent = p.display.allowFreeform ? 'Or type your own answer on the PC…' : 'Answer in the terminal instead';
-      f.onclick = () => { box.querySelectorAll('button').forEach((x) => (x.disabled = true)); decide(p.id, 'skip'); };
-      box.append(f);
-      const dn = document.createElement('button'); dn.className = 'declineq'; dn.textContent = 'Decline';
-      dn.onclick = () => { box.querySelectorAll('button').forEach((x) => (x.disabled = true)); dn.disabled = true; decide(p.id, 'decline'); };
-      box.append(dn);
-      main.append(card, box);
-      renderHist(); return;
-    }
     const btns = document.createElement('div'); btns.className = 'btns';
     for (const [cls, label, act] of [['deny', 'Decline', 'deny'], ['allow', 'Approve', 'allow'], ['stop', 'Decline and stop agent', 'stop']]) {
       const b = document.createElement('button'); b.className = cls; b.textContent = label;

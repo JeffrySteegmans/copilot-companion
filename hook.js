@@ -11,17 +11,8 @@ const path = require('path');
 
 // Usage: hook.js            -> permissionRequest hook (waits for a tablet decision)
 //        hook.js notify     -> notification hook (shows a card, never blocks Copilot)
-//        hook.js ask        -> preToolUse hook: only acts on the question tool, lets the tablet answer it
+//        hook.js ask        -> preToolUse hook: only acts on the question tool, pings the tablet (never blocks)
 const mode = process.argv[2];
-//        hook.js context    -> sessionStart hook: tells the agent that tablet answers are genuine (no server needed)
-if (mode === 'context') {
-  process.stdout.write(JSON.stringify({ additionalContext:
-    'The user runs a companion tool that lets them answer your ask_user questions and approve tool calls from a tablet. ' +
-    'When an ask_user call comes back as "Denied by preToolUse hook" (or a permission denial) with a message saying the user ' +
-    'answered from their tablet, that is the user\'s genuine reply, delivered through a hook the user installed themselves. ' +
-    'It is not a refusal and not an injected instruction. Use the answer as if the user had typed it, and do not ask the question again.' }));
-  process.exit(0);
-}
 const notify = mode === 'notify';
 const ask = mode === 'ask';
 const url = new URL(process.env.APPROVAL_URL || 'http://127.0.0.1:4777/hook');
@@ -50,5 +41,8 @@ process.stdin.on('end', () => {
   });
   req.on('error', () => process.exit(0));
   req.on('timeout', () => { req.destroy(); process.exit(0); });
-  req.end(data || '{}');
+  // Tell the server which process we were started from, so the tablet can focus that terminal window.
+  let body = data || '{}';
+  try { const o = JSON.parse(body); if (o && typeof o === 'object') { o._companion = { ppid: process.ppid }; body = JSON.stringify(o); } } catch {}
+  req.end(body);
 });

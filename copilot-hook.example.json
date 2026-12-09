@@ -21,13 +21,6 @@
         "command": "node C:/tools/copilot-tablet/hook.js notify",
         "timeoutSec": 10
       }
-    ],
-    "sessionStart": [
-      {
-        "type": "command",
-        "command": "node C:/tools/copilot-tablet/hook.js context",
-        "timeoutSec": 10
-      }
     ]
   }
 }
