@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>Copilot approvals</title>
+<style>
+  :root { --bg:#0c0e12; --card:#151922; --line:#262c38; --text:#e8ecf2; --mute:#8b94a5; --ok:#22a55b; --no:#d0453f; --warn:#e0a526; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; background: var(--bg); color: var(--text); font: 16px/1.4 system-ui, sans-serif; -webkit-user-select: none; user-select: none; }
+  body { display: flex; flex-direction: column; padding: 14px; gap: 12px; }
+  header { display: flex; align-items: center; gap: 10px; color: var(--mute); font-size: 14px; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--no); }
+  .dot.on { background: var(--ok); }
+  header .sp { flex: 1; }
+  header button { background: none; border: 1px solid var(--line); color: var(--mute); border-radius: 8px; padding: 6px 10px; font-size: 13px; }
+  main { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
+  .idle { flex: 1; display: grid; place-items: center; color: var(--mute); font-size: 22px; text-align: center; }
+  .req { flex: 1; min-height: 0; background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 10px; position: relative; overflow: hidden; }
+  .req.flash { animation: flash .8s ease-out; }
+  @keyframes flash { from { border-color: var(--warn); box-shadow: 0 0 0 4px #e0a52655; } to { border-color: var(--line); box-shadow: none; } }
+  .top { display: flex; align-items: baseline; gap: 12px; }
+  .tool { font-size: 26px; font-weight: 700; }
+  .cwd { color: var(--mute); font: 13px ui-monospace, Consolas, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; text-align: right; }
+  .count { color: var(--warn); font-size: 13px; }
+  pre { flex: 1; min-height: 0; overflow: auto; margin: 0; background: #0a0c10; border: 1px solid var(--line); border-radius: 10px; padding: 12px; font: 17px/1.45 ui-monospace, Consolas, monospace; white-space: pre-wrap; word-break: break-word; -webkit-user-select: text; user-select: text; }
+  .bar { position: absolute; left: 0; bottom: 0; height: 4px; background: var(--warn); transition: width .25s linear; }
+  .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .btns button { height: 96px; border: 0; border-radius: 14px; font-size: 30px; font-weight: 700; color: #fff; }
+  .btns button:active { transform: scale(.98); filter: brightness(1.15); }
+  .allow { background: var(--ok); } .deny { background: var(--no); }
+  .stop { grid-column: 1 / -1; height: 48px !important; font-size: 16px !important; background: none !important; border: 1px solid var(--no) !important; color: var(--no) !important; }
+  footer { color: var(--mute); font-size: 13px; display: flex; gap: 14px; overflow: hidden; white-space: nowrap; }
+  footer span b { font-weight: 600; }
+  .approved b, .auto-allowed b { color: var(--ok); } .declined b { color: var(--no); } .expired b, .abandoned b { color: var(--warn); }
+</style>
+</head>
+<body>
+<header>
+  <span class="dot" id="dot"></span><span id="status">connecting…</span>
+  <span class="sp"></span>
+  <button id="sound">🔔 sound off</button>
+  <button id="test">send test</button>
+</header>
+<main id="main"><div class="idle">Nothing waiting for approval</div></main>
+<footer id="hist"></footer>
+
+<script>
+const T = new URLSearchParams(location.search).get('t') || '';
+const $ = (id) => document.getElementById(id);
+let state = { pending: [], history: [], now: Date.now() };
+let skew = 0, seen = new Set(), soundOn = false, ctx;
+
+function beep() {
+  if (!soundOn) return;
+  try {
+    ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.frequency.value = 880; g.gain.value = .15; o.connect(g); g.connect(ctx.destination);
+    o.start(); o.stop(ctx.currentTime + .18);
+  } catch {}
+}
+$('sound').onclick = () => { soundOn = !soundOn; $('sound').textContent = soundOn ? '🔔 sound on' : '🔔 sound off'; beep(); };
+$('test').onclick = () => fetch('/test?t=' + T, { method: 'POST' });
+
+async function decide(id, action) {
+  await fetch('/decide?t=' + T, { method: 'POST', body: JSON.stringify({ id, action }) });
+}
+
+function pretty(d) {
+  if (d.summary && typeof d.args !== 'object') return d.summary;
+  if (d.summary) {
+    const rest = { ...d.args }; for (const k of ['command', 'cmd']) delete rest[k];
+    const extra = Object.keys(rest).length ? '\n\n' + JSON.stringify(rest, null, 2) : '';
+    return d.summary + extra;
+  }
+  return JSON.stringify(d.args ?? d.raw, null, 2);
+}
+
+function render() {
+  const main = $('main');
+  const p = state.pending[0];
+  if (!p) { main.innerHTML = '<div class="idle">Nothing waiting for approval</div>'; }
+  else {
+    const fresh = !seen.has(p.id);
+    if (fresh) { seen.add(p.id); beep(); if (navigator.vibrate) navigator.vibrate([200, 100, 200]); }
+    main.innerHTML = '';
+    const card = document.createElement('div'); card.className = 'req' + (fresh ? ' flash' : '');
+    const top = document.createElement('div'); top.className = 'top';
+    const tool = document.createElement('div'); tool.className = 'tool'; tool.textContent = p.display.tool;
+    const cwd = document.createElement('div'); cwd.className = 'cwd'; cwd.textContent = p.display.cwd;
+    const cnt = document.createElement('div'); cnt.className = 'count'; cnt.textContent = state.pending.length > 1 ? `+${state.pending.length - 1} more waiting` : '';
+    top.append(tool, cwd, cnt);
+    const pre = document.createElement('pre'); pre.textContent = pretty(p.display);
+    const bar = document.createElement('div'); bar.className = 'bar'; bar.id = 'bar';
+    card.append(top, pre, bar);
+    const btns = document.createElement('div'); btns.className = 'btns';
+    for (const [cls, label, act] of [['deny', 'Decline', 'deny'], ['allow', 'Approve', 'allow'], ['stop', 'Decline and stop agent', 'stop']]) {
+      const b = document.createElement('button'); b.className = cls; b.textContent = label;
+      b.onclick = () => { b.disabled = true; decide(p.id, act); };
+      btns.append(b);
+    }
+    main.append(card, btns);
+  }
+  $('hist').innerHTML = '';
+  for (const h of state.history) {
+    const s = document.createElement('span'); s.className = h.outcome;
+    const b = document.createElement('b'); b.textContent = h.outcome;
+    s.append(b, ' ' + h.tool + (h.summary ? ': ' + h.summary.slice(0, 40) : ''));
+    $('hist').append(s);
+  }
+}
+
+setInterval(() => {
+  const p = state.pending[0], bar = $('bar');
+  if (p && bar) {
+    const now = Date.now() - skew;
+    bar.style.width = Math.max(0, Math.min(100, ((p.expiresAt - now) / (p.expiresAt - p.createdAt)) * 100)) + '%';
+  }
+}, 250);
+
+function connect() {
+  const es = new EventSource('/events?t=' + T);
+  es.onopen = () => { $('dot').classList.add('on'); $('status').textContent = 'connected'; };
+  es.onmessage = (e) => { state = JSON.parse(e.data); skew = Date.now() - state.now; render(); };
+  es.onerror = () => { $('dot').classList.remove('on'); $('status').textContent = 'reconnecting…'; };
+}
+connect();
+// Keep the screen on while this page is open.
+async function wake() { try { await navigator.wakeLock.request('screen'); } catch {} }
+wake(); document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && wake());
+</script>
+</body>
+</html>

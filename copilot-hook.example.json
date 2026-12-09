@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "hooks": {
+    "permissionRequest": [
+      {
+        "type": "command",
+        "command": "node C:/tools/copilot-tablet/hook.js",
+        "timeoutSec": 60
+      }
+    ]
+  }
+}
