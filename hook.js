@@ -119,6 +119,7 @@ process.stdin.on('end', () => {
     if (o && typeof o === 'object') {
       if (/^ask_?user$/i.test(String(o.toolName || o.tool_name || '')) && !pingOnly) o._companion = findWindow();
       if (sess) o._event = process.argv[3] || 'tool';
+      else if (pingOnly && done) o._event = 'done'; // a tool finished: any permission card for it is stale
       body = JSON.stringify(o);
     }
   } catch {}
