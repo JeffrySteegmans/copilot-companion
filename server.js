@@ -91,6 +91,8 @@ function touchSession(p, event) {
   let s = sessions.get(key);
   if (!s) { s = { id: key, cwd: '', name: '', startedAt: now, lastAt: now, lastTool: '', prompt: '' }; sessions.set(key, s); }
   s.lastAt = now;
+  const comp = p._companion;
+  if (comp && Number(comp.hwnd)) { s.hwnd = Number(comp.hwnd); s.chain = String(comp.chain || '').slice(0, 200); }
   if (p.cwd) { s.cwd = String(p.cwd); s.name = s.cwd.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || s.cwd; }
   const tool = p.toolName || p.tool_name;
   if (tool) s.lastTool = String(tool);
@@ -105,7 +107,7 @@ function sessionList() {
   const waiting = new Set([...pending.values()].map((e) => sessionKey(e.display.raw)));
   const asking = new Set(notices.filter((n) => n.type === 'question').map((n) => n.sessionId));
   return [...sessions.values()].sort((a, b) => b.lastAt - a.lastAt)
-    .map((s) => ({ ...s, waiting: waiting.has(s.id), asking: asking.has(s.id) }));
+    .map(({ hwnd, chain, ...s }) => ({ ...s, canFocus: process.platform === 'win32' && !!hwnd, waiting: waiting.has(s.id), asking: asking.has(s.id) }));
 }
 
 function snapshot() {
@@ -376,6 +378,11 @@ const server = http.createServer(async (req, res) => {
   }
   if (req.method === 'POST' && url.pathname === '/focus') {
     let d; try { d = JSON.parse(await readBody(req)); } catch { return json(res, 400, { error: 'bad json' }); }
+    if (d.sessionId) {
+      const s = sessions.get(String(d.sessionId));
+      if (!s) return json(res, 404, { ok: false, error: 'unknown session' });
+      return json(res, 200, await focusWindow(s.hwnd ? s : { ...s, chain: 'none yet: send a prompt in that session' }));
+    }
     const n = notices.find((x) => x.id === d.id);
     if (!n) return json(res, 404, { ok: false, error: 'unknown card' });
     return json(res, 200, await focusWindow(n));
