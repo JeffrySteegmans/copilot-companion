@@ -28,46 +28,28 @@ up in copilot-hook.example.json via `hook.js notify`; it never blocks Copilot. T
 to preview. The notification payload fields are not fully documented, so if a card shows raw JSON,
 check which fields Copilot sends and add them to `describeNotice` in server.js.
 
-## Answering Copilot's questions from the tablet (experimental)
+## Copilot questions: ping on the tablet, answer in the terminal
 
-`hook.js ask` is registered as a `preToolUse` hook. It ignores every tool except `ask_user`. For
-that tool the tablet shows the question with a button per choice, and, when free-form is allowed, an
-"Or type your own answer on the PC…" button that hands the question back to the terminal, and a red
-**Decline** button that denies the question outright (the agent is told you declined). Your tap makes the hook return
-`{"permissionDecision":"deny","permissionDecisionReason":"The user answered ... <answer>"}`, so the
-agent receives your answer as the tool result and carries on. No tap within WAIT_SEC: Copilot shows
-its normal question in the terminal. When this is active the read-only card from the notification
-hook is replaced by the answerable one.
+When Copilot uses its question tool (`ask_user`), the tablet beeps and shows the question and its options
+in an amber card. You answer in the terminal. A hook cannot hand an answer back to Copilot (a denial that
+carries the answer is refused by the agent, and an approval does not pass it on), so the tablet is only
+the ping.
 
-The question is also recognised when it arrives as a permission request (`/hook`), so it never
-shows Approve / Decline. A tap is returned as `{"behavior":"deny","message":...}` there.
+`hook.js ask` is registered as a `preToolUse` hook and ignores every tool except `ask_user`. For that tool
+it returns nothing, and the `permissionRequest` hook returns an approval, so the terminal asks you straight
+away instead of after a timeout. Both hooks fire for one question; the tablet shows it once. The card goes
+away when you tap Dismiss, when the agent moves on to its next tool request, or after 10 minutes.
 
-This relies on details that could not be checked against Copilot's docs: the tool is named
-`ask_user`, its args contain `question` / `choices` / `allow_freeform`, and `preToolUse` accepts the
-flat output above. To verify, run the server with `LOG_PAYLOADS=1` in the hook's environment
-(or edit the hook command to `set LOG_PAYLOADS=1&& node ... hook.js ask`) and look at
-`hook-payloads.log`. If names differ, adjust `enqueueAsk` in server.js and the regex in hook.js.
-The agent sees the answer as a denied tool call, which models normally handle fine, but it is a
-workaround rather than a supported feature.
+**Focus CLI on PC** (Windows only, experimental): the hook tells the server which process started it. The
+button walks up that process tree to the first process with a window and brings that window to the front,
+so you can tap it on the tablet and then type. It focuses the window, not the tab, so with several
+Windows Terminal tabs in one window it may land on the wrong tab. If Windows refuses to switch windows
+the taskbar icon may only flash. The button shows the reason when it fails.
 
-### Why the CLI says "Denied by preToolUse hook"
-
-Copilot hooks cannot hand back a tool result. Denying the call with the answer in the reason is the
-only way to give the agent your tablet answer without the CLI prompting too, and Copilot labels it
-"Denied by preToolUse hook". Some models treat that as not coming from you. `hook.js context` is
-registered as a `sessionStart` hook and adds a note to the session saying such messages are your
-genuine replies. It needs no server. Copilot's hooks reference documents `additionalContext` for
-`sessionStart`, but how strongly the model follows the note is not guaranteed. Re-run `node install.js`
-and start a new Copilot session to pick it up. If the agent still ignores your answers, put the same
-sentence in your `AGENTS.md` or `.github/copilot-instructions.md`.
-
-### Option = allow, Decline = deny
-
-Tapping an option approves the question tool and puts your answer in the reason field
-(`permissionDecision: "allow"`, or `behavior: "allow"` on the permission path). The red **Decline**
-button sends a real deny. Copilot's docs don't say whether the reason is passed on with an allow, and an
-allowed tool still runs, so the CLI may show its own question as well. If it does, answer there (or use
-"Or type your own answer on the PC…"). This is untested against a real session.
+This relies on details that could not be checked against Copilot's docs: the tool is named `ask_user`
+and its arguments contain `question` plus `choices` or a form schema. To verify, set `LOG_PAYLOADS=1`
+(`node install.js --log`) and look at `hook-payloads.log`. If names differ, adjust `extractAsk` in
+server.js and the regex in hook.js.
 
 ## Troubleshooting
 
