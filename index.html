@@ -171,18 +171,22 @@ function sessionsEl() {
   return box;
 }
 
-const PERMISSION_BEEP_DELAY_MS = 1500;
+const PERMISSION_DELAY_MS = 1500;
+const firstSeen = new Map();
+const isPermissionNotice = (n) => /permission/i.test(`${n.type} ${n.title}`);
 function alertUser() { beep(); if (navigator.vibrate) navigator.vibrate([200, 100, 200]); }
 
 function render() {
   const main = $('main');
   const p = state.pending[0];
-  const notices = state.notices || [];
-  for (const n of notices) if (!seen.has(n.id)) {
-    seen.add(n.id);
-    // Permission cards often vanish at once (Copilot's assistant approves): only alert if one is still there after a moment.
-    if (/permission/i.test(`${n.type} ${n.title}`)) setTimeout(() => { if ((state.notices || []).some((x) => x.id === n.id)) alertUser(); }, PERMISSION_BEEP_DELAY_MS);
-    else alertUser();
+  // Permission cards often vanish at once (Copilot's assistant approves): show and alert only if still there after a moment.
+  const now = Date.now(), notices = [];
+  for (const n of state.notices || []) {
+    if (!firstSeen.has(n.id)) firstSeen.set(n.id, now);
+    const wait = isPermissionNotice(n) ? PERMISSION_DELAY_MS - (now - firstSeen.get(n.id)) : 0;
+    if (wait > 0) { setTimeout(render, wait + 20); continue; }
+    notices.push(n);
+    if (!seen.has(n.id)) { seen.add(n.id); alertUser(); }
   }
   if (!p) {
     main.innerHTML = '';
