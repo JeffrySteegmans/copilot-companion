@@ -115,6 +115,11 @@ quoting, not the hook.)
 - Several pending requests queue up; the page shows "+N more waiting".
 - Optional auto-approve for tools you trust: `AUTO_ALLOW="^(view|glob)$" node server.js`
   (off by default; check the real tool names in a test run first).
+- Using Copilot's assisted (LLM) permissions? Set `ASSIST_FIRST=1` in the environment that starts
+  Copilot. The permissionRequest hook fires before Copilot's own approval, so by default it asks the
+  tablet first. With `ASSIST_FIRST=1` it passes straight through, Copilot's assistant decides, and the
+  tablet only shows a notification card if Copilot still has to ask you (answer it in the terminal;
+  tablet Approve/Decline is not available in this mode).
 - Options: PORT, HOST (use a LAN IP instead of 0.0.0.0 to limit exposure), WAIT_SEC, TOKEN.
 
 ## Security
