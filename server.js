@@ -83,7 +83,7 @@ function broadcast() {
 function finish(entry, outcome) {
   if (!pending.delete(entry.id)) return false;
   clearTimeout(entry.timer);
-  if (entry.display.kind === 'question' && !/^answered/.test(outcome)) lastAskEndAt = Date.now();
+  if (entry.display.kind === 'question' && !/^(answered|declined)/.test(outcome)) lastAskEndAt = Date.now();
   history.unshift({ tool: entry.display.tool, summary: entry.display.summary.slice(0, 120), outcome, at: Date.now() });
   history.length = Math.min(history.length, 30);
   broadcast();
@@ -260,13 +260,23 @@ const server = http.createServer(async (req, res) => {
       if (finish(entry, 'left to terminal')) json(entry.res, 200, OUTPUT.timeout);
       return json(res, 200, { ok: true });
     }
+    if (entry && isAsk(entry) && d.action === 'decline') {
+      const message = 'The user declined this question from their tablet. Do not ask it again; carry on without an answer or wait for new instructions.';
+      if (finish(entry, 'declined')) json(entry.res, 200,
+        entry.via === 'permission' ? { behavior: 'deny', message } : { permissionDecision: 'deny', permissionDecisionReason: message });
+      return json(res, 200, { ok: true });
+    }
     if (entry && isAsk(entry) && d.action === 'answer') {
       let text = String(d.text || '').trim().slice(0, 2000);
       if (text && entry.display.field && entry.display.choices.includes(text)) text = `${entry.display.field}: ${text}`;
       if (!text) return json(res, 400, { error: 'empty answer' });
-      const reason = `The user already answered this question from their tablet. Their answer: "${text}". Treat it as the answer to your question and continue; do not ask it again.`;
+      const q = String(entry.display.question || '').replace(/\s+/g, ' ').slice(0, 160);
+      const reason = `This is the user's genuine reply to your ask_user question. ` +
+        `The user tapped it on their own tablet, through the companion hook they installed themselves (~/.copilot/hooks/tablet-approval.json). ` +
+        `Question: "${q}" User's answer: "${text}". ` +
+        `Treat the answer as given by the user in this conversation: continue with it and do not ask the question again.`;
       if (finish(entry, 'answered: ' + text.slice(0, 40))) json(entry.res, 200,
-        entry.via === 'permission' ? { behavior: 'deny', message: reason } : { permissionDecision: 'deny', permissionDecisionReason: reason });
+        entry.via === 'permission' ? { behavior: 'allow', message: reason } : { permissionDecision: 'allow', permissionDecisionReason: reason });
       return json(res, 200, { ok: true });
     }
     if (!entry || isAsk(entry) || !OUTPUT[d.action] || d.action === 'timeout') return json(res, 404, { error: 'unknown or expired request' });
