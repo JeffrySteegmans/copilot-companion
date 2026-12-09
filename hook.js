@@ -11,16 +11,19 @@ const path = require('path');
 
 // Usage: hook.js            -> permissionRequest hook (waits for a tablet decision)
 //        hook.js notify     -> notification hook (shows a card, never blocks Copilot)
+//        hook.js done       -> postToolUse / postToolUseFailure hook: clears the question card once the question is answered
 //        hook.js ask        -> preToolUse hook: only acts on the question tool, pings the tablet (never blocks)
 const mode = process.argv[2];
 const notify = mode === 'notify';
 const ask = mode === 'ask';
+const done = mode === 'done';
 const url = new URL(process.env.APPROVAL_URL || 'http://127.0.0.1:4777/hook');
 if (notify) url.pathname = '/notify';
 if (ask) url.pathname = '/ask';
+if (done) url.pathname = '/done';
 let token = process.env.APPROVAL_TOKEN;
 if (!token) { try { token = fs.readFileSync(path.join(__dirname, 'token.txt'), 'utf8').trim(); } catch {} }
-const waitMs = notify ? 3000 : ((Number(process.env.WAIT_SEC) || 40) + 10) * 1000;
+const waitMs = (notify || done) ? 3000 : ((Number(process.env.WAIT_SEC) || 40) + 10) * 1000;
 
 // Windows only: find the terminal window this Copilot session runs in. Windows Terminal hosts all its windows in
 // one process, so the process's "main window" can be the wrong one. Instead attach to the console of each parent
@@ -82,7 +85,7 @@ process.stdin.on('data', (c) => (data += c));
 process.stdin.on('end', () => {
   // LOG_PAYLOADS=1 records what Copilot really sends, to verify field names.
   if (process.env.LOG_PAYLOADS) { try { fs.appendFileSync(path.join(__dirname, 'hook-payloads.log'), `[${mode || 'permission'}] ${data}\n`); } catch {} }
-  if (ask) {
+  if (ask || done) {
     let p = {}; try { p = JSON.parse(data || '{}'); } catch {}
     if (!/^ask_?user$/i.test(String(p.toolName || p.tool_name || ''))) process.exit(0); // every other tool: do nothing
   }
@@ -90,7 +93,7 @@ process.stdin.on('end', () => {
     let b = '';
     res.on('data', (c) => (b += c));
     res.on('end', () => {
-      if (!notify && res.statusCode === 200 && b.trim() && b.trim() !== '{}') process.stdout.write(b);
+      if (!notify && !done && res.statusCode === 200 && b.trim() && b.trim() !== '{}') process.stdout.write(b);
       process.exit(0);
     });
   });

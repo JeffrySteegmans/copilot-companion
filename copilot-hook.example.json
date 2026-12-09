@@ -21,6 +21,20 @@
         "command": "node C:/tools/copilot-tablet/hook.js notify",
         "timeoutSec": 10
       }
+    ],
+    "postToolUse": [
+      {
+        "type": "command",
+        "command": "node C:/tools/copilot-tablet/hook.js done",
+        "timeoutSec": 10
+      }
+    ],
+    "postToolUseFailure": [
+      {
+        "type": "command",
+        "command": "node C:/tools/copilot-tablet/hook.js done",
+        "timeoutSec": 10
+      }
     ]
   }
 }
