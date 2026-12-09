@@ -15,7 +15,7 @@ Shows GitHub Copilot permission requests on a tablet with Approve / Decline butt
 3. Allow the port in Windows Firewall (private networks), default 4777.
 4. Install the hooks: `node install.js` (writes ~/.copilot/hooks/tablet-approval.json with the
    right path; Windows: %USERPROFILE%\.copilot\hooks\). Options: `--dry-run` to preview,
-   `--uninstall` to remove, `--log` to record raw payloads, `--dir <path>` for another folder.
+   `--uninstall` to remove, `--node-path` to pin the absolute node.exe, `--log` to record raw payloads, `--dir <path>` for another folder.
    copilot-hook.example.json shows the same config if you prefer to copy it by hand.
 5. Tap "send test" on the tablet to check the page, then start Copilot CLI.
 
@@ -45,6 +45,14 @@ flat output above. To verify, run the server with `LOG_PAYLOADS=1` in the hook's
 `hook-payloads.log`. If names differ, adjust `enqueueAsk` in server.js and the regex in hook.js.
 The agent sees the answer as a denied tool call, which models normally handle fine, but it is a
 workaround rather than a supported feature.
+
+## Troubleshooting
+
+If Copilot says a `preToolUse` hook errored and denied a tool call, remove it right away with
+`node install.js --uninstall`. Copilot treats a failing `preToolUse` hook as a denial, unlike
+`permissionRequest`, which just falls back to the normal prompt. To see the real error, run the
+hook command from the config in the same shell Copilot uses:
+`echo {"toolName":"view"} | node C:/path/to/hook.js ask` should print nothing and exit 0.
 
 ## Behaviour
 

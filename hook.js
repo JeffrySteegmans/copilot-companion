@@ -2,6 +2,9 @@
 // Copilot permissionRequest hook: forwards the request to the approval server
 // and prints the decision. If anything goes wrong it prints nothing and exits 0,
 // so Copilot simply shows its normal permission prompt.
+// A preToolUse hook that fails makes Copilot deny the tool call, so this script must never throw:
+// any unexpected error means "no opinion" (exit 0, no output).
+process.on('uncaughtException', () => process.exit(0));
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
