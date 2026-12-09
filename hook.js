@@ -22,20 +22,47 @@ let token = process.env.APPROVAL_TOKEN;
 if (!token) { try { token = fs.readFileSync(path.join(__dirname, 'token.txt'), 'utf8').trim(); } catch {} }
 const waitMs = notify ? 3000 : ((Number(process.env.WAIT_SEC) || 40) + 10) * 1000;
 
-// Windows only: walk up from our parent process to the first process that owns a window.
-// Returns { hwnd, chain } where chain is the process names visited (shown if no window is found).
+// Windows only: find the terminal window this Copilot session runs in. Windows Terminal hosts all its windows in
+// one process, so the process's "main window" can be the wrong one. Instead attach to the console of each parent
+// process in turn: GetConsoleWindow gives that console's pseudo window, and its root owner is the terminal window
+// that really hosts it. Falls back to the first parent process that owns a window.
+// Returns { hwnd, chain } where chain is the process names visited (shown if the lookup fails).
 const WINDOW_PS = `
 $ErrorActionPreference = 'SilentlyContinue'
+$cons = $true
+try {
+Add-Type @"
+using System; using System.Runtime.InteropServices;
+public class CompanionCon {
+  [DllImport("kernel32.dll")] public static extern bool FreeConsole();
+  [DllImport("kernel32.dll")] public static extern bool AttachConsole(uint pid);
+  [DllImport("kernel32.dll")] public static extern IntPtr GetConsoleWindow();
+  [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr h, uint f);
+}
+"@
+} catch { $cons = $false }
 $all = @{}; Get-CimInstance Win32_Process | ForEach-Object { $all[[int]$_.ProcessId] = $_ }
-$p = [int]$env:CHAIN_PID; $names = @(); $h = 0
+$p = [int]$env:CHAIN_PID; $names = @(); $h = 0; $how = 'none'
 for ($i = 0; $i -lt 20 -and $p -gt 0; $i++) {
   $c = $all[$p]; if (-not $c) { break }
   $names += $c.Name
+  if ($cons) {
+    [void][CompanionCon]::FreeConsole()
+    if ([CompanionCon]::AttachConsole([uint32]$p)) {
+      $cw = [CompanionCon]::GetConsoleWindow()
+      if ($cw -ne [IntPtr]::Zero) {
+        $root = [CompanionCon]::GetAncestor($cw, 3); if ($root -eq [IntPtr]::Zero) { $root = $cw }
+        $h = [int64]$root; $how = 'console'
+      }
+      [void][CompanionCon]::FreeConsole()
+    }
+    if ($h -ne 0) { break }
+  }
   $proc = Get-Process -Id $p
-  if ($proc -and $proc.MainWindowHandle -ne 0) { $h = [int64]$proc.MainWindowHandle; break }
+  if ($proc -and $proc.MainWindowHandle -ne 0) { $h = [int64]$proc.MainWindowHandle; $how = 'mainwindow'; break }
   $p = [int]$c.ParentProcessId
 }
-Write-Output ("{0}|{1}" -f $h, ($names -join '>'))
+Write-Output ("{0}|{1}:{2}" -f $h, $how, ($names -join '>'))
 `;
 function findWindow() {
   const info = { ppid: process.ppid, hwnd: 0, chain: '' };
