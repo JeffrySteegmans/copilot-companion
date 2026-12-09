@@ -139,6 +139,10 @@ function render() {
       pre.textContent = p.display.question;
       pre.style.flex = '0 1 auto'; pre.style.fontFamily = 'system-ui, sans-serif'; pre.style.fontSize = '22px';
       const box = document.createElement('div'); box.className = 'choices';
+      if (!p.display.choices.length && p.display.args) {
+        const dbg = document.createElement('pre'); dbg.style.flex = '0 1 auto'; dbg.style.maxHeight = '30vh'; dbg.style.fontSize = '12px';
+        dbg.textContent = 'No answer options found in:\n' + JSON.stringify(p.display.args, null, 2); card.append(dbg);
+      }
       for (const ch of p.display.choices) {
         const b = document.createElement('button'); b.textContent = ch;
         b.onclick = () => { box.querySelectorAll('button').forEach((x) => (x.disabled = true)); decide(p.id, 'answer', ch); };
