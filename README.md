@@ -18,6 +18,15 @@ Shows GitHub Copilot permission requests on a tablet with Approve / Decline butt
    Use forward slashes and avoid spaces in the path.
 5. Tap "send test" on the tablet to check the page, then start Copilot CLI.
 
+## Copilot questions (notification hook)
+
+When Copilot asks you something ("Copilot needs information", with options), the same page shows
+the question and its choices in an amber card. It is display only: answer in the terminal, then
+tap Dismiss (cards also disappear after 10 minutes). This uses Copilot's `notification` hook, wired
+up in copilot-hook.example.json via `hook.js notify`; it never blocks Copilot. Tap "test question"
+to preview. The notification payload fields are not fully documented, so if a card shows raw JSON,
+check which fields Copilot sends and add them to `describeNotice` in server.js.
+
 ## Behaviour
 
 - Waits WAIT_SEC (default 40) for your tap, then returns nothing and Copilot shows its

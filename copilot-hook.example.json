@@ -7,6 +7,13 @@
         "command": "node C:/tools/copilot-tablet/hook.js",
         "timeoutSec": 60
       }
+    ],
+    "notification": [
+      {
+        "type": "command",
+        "command": "node C:/tools/copilot-tablet/hook.js notify",
+        "timeoutSec": 10
+      }
     ]
   }
 }

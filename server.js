@@ -30,6 +30,8 @@ const tokenOk = (t) => {
 const pending = new Map(); // id -> entry
 const history = [];        // newest first
 const clients = new Set();
+const notices = [];        // informational cards (e.g. Copilot questions), newest first
+const NOTICE_TTL_MS = 10 * 60 * 1000;
 
 function parseMaybeJson(v) {
   if (typeof v !== 'string') return v;
@@ -47,10 +49,28 @@ function describe(p) {
   return { tool, summary, args, cwd: p.cwd || '', raw: p };
 }
 
+// Turn a Copilot notification payload into a card. Field names are not fully
+// documented, so try several and keep the raw payload as a fallback.
+function describeNotice(p) {
+  const pick = (...keys) => { for (const k of keys) if (typeof p[k] === 'string' && p[k].trim()) return p[k]; return ''; };
+  const type = pick('notification_type', 'notificationType', 'type') || 'notification';
+  let choices = p.choices || p.options || (p.toolArgs && parseMaybeJson(p.toolArgs).choices) || [];
+  choices = Array.isArray(choices) ? choices.map((c) => (typeof c === 'string' ? c : c.label || c.title || JSON.stringify(c))) : [];
+  const message = pick('message', 'question', 'prompt', 'body', 'text');
+  return { type, title: pick('title') || (type === 'elicitation_dialog' ? 'Copilot needs information' : 'Copilot notification'), message, choices, cwd: p.cwd || '', raw: message ? undefined : p };
+}
+
+function pruneNotices() {
+  const cutoff = Date.now() - NOTICE_TTL_MS;
+  for (let i = notices.length - 1; i >= 0; i--) if (notices[i].createdAt < cutoff) notices.splice(i, 1);
+}
+
 function snapshot() {
   const now = Date.now();
+  pruneNotices();
   return {
     now,
+    notices,
     pending: [...pending.values()].map(({ id, display, createdAt, expiresAt }) => ({ id, display, createdAt, expiresAt })),
     history: history.slice(0, 8),
   };
@@ -133,9 +153,32 @@ const server = http.createServer(async (req, res) => {
     let payload; try { payload = JSON.parse(body || '{}'); } catch { payload = { raw: body }; }
     return enqueue(payload, res);
   }
+  if (req.method === 'POST' && url.pathname === '/notify') {
+    const body = await readBody(req);
+    let payload; try { payload = JSON.parse(body || '{}'); } catch { payload = { raw: body }; }
+    notices.unshift({ id: crypto.randomUUID(), createdAt: Date.now(), ...describeNotice(payload) });
+    notices.length = Math.min(notices.length, 20);
+    broadcast();
+    return json(res, 200, {});
+  }
+  if (req.method === 'POST' && url.pathname === '/dismiss') {
+    let d; try { d = JSON.parse(await readBody(req)); } catch { return json(res, 400, { error: 'bad json' }); }
+    const i = notices.findIndex((n) => n.id === d.id);
+    if (i >= 0) { notices.splice(i, 1); broadcast(); }
+    return json(res, 200, { ok: true });
+  }
   if (req.method === 'POST' && url.pathname === '/test') {
     // Fake request so you can try the tablet without Copilot.
     const dummy = { writeHead() {}, end() {}, on() {}, writableEnded: false };
+    if (url.searchParams.get('kind') === 'question') {
+      notices.unshift({ id: crypto.randomUUID(), createdAt: Date.now(), ...describeNotice({
+        notification_type: 'elicitation_dialog',
+        message: 'Round 1 of 5. Q1 (High, PO): an aborted test measurement is already sent today, but with the production heat. Should this story change that?',
+        choices: ['Yes, change to 99999999 with start = test start time', 'No, keep it as is'],
+      }) });
+      broadcast();
+      return json(res, 200, { ok: true });
+    }
     enqueue({ toolName: 'bash', toolArgs: { command: 'git push origin main --force' }, cwd: 'C:/src/demo' }, dummy);
     return json(res, 200, { ok: true });
   }

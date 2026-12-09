@@ -6,10 +6,14 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 
+// Usage: hook.js            -> permissionRequest hook (waits for a tablet decision)
+//        hook.js notify     -> notification hook (shows a card, never blocks Copilot)
+const notify = process.argv[2] === 'notify';
 const url = new URL(process.env.APPROVAL_URL || 'http://127.0.0.1:4777/hook');
+if (notify) url.pathname = '/notify';
 let token = process.env.APPROVAL_TOKEN;
 if (!token) { try { token = fs.readFileSync(path.join(__dirname, 'token.txt'), 'utf8').trim(); } catch {} }
-const waitMs = ((Number(process.env.WAIT_SEC) || 40) + 10) * 1000;
+const waitMs = notify ? 3000 : ((Number(process.env.WAIT_SEC) || 40) + 10) * 1000;
 
 let data = '';
 process.stdin.on('data', (c) => (data += c));
@@ -18,7 +22,7 @@ process.stdin.on('end', () => {
     let b = '';
     res.on('data', (c) => (b += c));
     res.on('end', () => {
-      if (res.statusCode === 200 && b.trim() && b.trim() !== '{}') process.stdout.write(b);
+      if (!notify && res.statusCode === 200 && b.trim() && b.trim() !== '{}') process.stdout.write(b);
       process.exit(0);
     });
   });
