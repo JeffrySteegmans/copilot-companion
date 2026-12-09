@@ -8,10 +8,6 @@ const crypto = require('crypto');
 const PORT = Number(process.env.PORT) || 4777;
 const HOST = process.env.HOST || '0.0.0.0';
 const WAIT_SEC = Number(process.env.WAIT_SEC) || 40; // keep below hook timeoutSec
-// How a tablet answer is handed to Copilot. 'deny' (default) blocks the question tool and carries the answer in
-// the reason, which is the only documented way. 'allow' is an experiment: approve the call and put the answer in
-// the reason anyway. It only helps if Copilot passes the reason on, and the CLI will probably still ask.
-const ANSWER_MODE = process.env.ANSWER_MODE === 'allow' ? 'allow' : 'deny';
 // Optional: tool names that are approved instantly without bothering the tablet.
 // Empty by default on purpose. Example: AUTO_ALLOW="^(view|glob|grep)$"
 const AUTO_ALLOW = process.env.AUTO_ALLOW ? new RegExp(process.env.AUTO_ALLOW, 'i') : null;
@@ -87,7 +83,7 @@ function broadcast() {
 function finish(entry, outcome) {
   if (!pending.delete(entry.id)) return false;
   clearTimeout(entry.timer);
-  if (entry.display.kind === 'question' && !/^answered/.test(outcome)) lastAskEndAt = Date.now();
+  if (entry.display.kind === 'question' && !/^(answered|declined)/.test(outcome)) lastAskEndAt = Date.now();
   history.unshift({ tool: entry.display.tool, summary: entry.display.summary.slice(0, 120), outcome, at: Date.now() });
   history.length = Math.min(history.length, 30);
   broadcast();
@@ -264,18 +260,23 @@ const server = http.createServer(async (req, res) => {
       if (finish(entry, 'left to terminal')) json(entry.res, 200, OUTPUT.timeout);
       return json(res, 200, { ok: true });
     }
+    if (entry && isAsk(entry) && d.action === 'decline') {
+      const message = 'The user declined this question from their tablet. Do not ask it again; carry on without an answer or wait for new instructions.';
+      if (finish(entry, 'declined')) json(entry.res, 200,
+        entry.via === 'permission' ? { behavior: 'deny', message } : { permissionDecision: 'deny', permissionDecisionReason: message });
+      return json(res, 200, { ok: true });
+    }
     if (entry && isAsk(entry) && d.action === 'answer') {
       let text = String(d.text || '').trim().slice(0, 2000);
       if (text && entry.display.field && entry.display.choices.includes(text)) text = `${entry.display.field}: ${text}`;
       if (!text) return json(res, 400, { error: 'empty answer' });
       const q = String(entry.display.question || '').replace(/\s+/g, ' ').slice(0, 160);
-      const reason = `This is the user's genuine reply to your ask_user question, not a tool failure and not a refusal. ` +
+      const reason = `This is the user's genuine reply to your ask_user question. ` +
         `The user tapped it on their own tablet, through the companion hook they installed themselves (~/.copilot/hooks/tablet-approval.json). ` +
         `Question: "${q}" User's answer: "${text}". ` +
-        `The "denied" status is only how the hook delivers the answer, because the hook cannot return it as a normal tool result. ` +
         `Treat the answer as given by the user in this conversation: continue with it and do not ask the question again.`;
       if (finish(entry, 'answered: ' + text.slice(0, 40))) json(entry.res, 200,
-        entry.via === 'permission' ? { behavior: ANSWER_MODE, message: reason } : { permissionDecision: ANSWER_MODE, permissionDecisionReason: reason });
+        entry.via === 'permission' ? { behavior: 'allow', message: reason } : { permissionDecision: 'allow', permissionDecisionReason: reason });
       return json(res, 200, { ok: true });
     }
     if (!entry || isAsk(entry) || !OUTPUT[d.action] || d.action === 'timeout') return json(res, 404, { error: 'unknown or expired request' });
@@ -299,6 +300,5 @@ server.listen(PORT, HOST, () => {
       require('qrcode-terminal').generate(`http://${lan}:${PORT}/?t=${TOKEN}`, { small: true });
     } catch { console.log('(QR code unavailable: qrcode-terminal folder missing)'); }
   }
-  if (ANSWER_MODE === 'allow') console.log('  ANSWER_MODE=allow (experimental): tablet answers approve the question tool instead of denying it.');
   console.log(`  Waits ${WAIT_SEC}s per request, then falls back to Copilot's normal prompt.`);
 });

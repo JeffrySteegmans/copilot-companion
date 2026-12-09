@@ -32,7 +32,8 @@ check which fields Copilot sends and add them to `describeNotice` in server.js.
 
 `hook.js ask` is registered as a `preToolUse` hook. It ignores every tool except `ask_user`. For
 that tool the tablet shows the question with a button per choice, and, when free-form is allowed, an
-"Or type your own answer on the PC…" button that hands the question back to the terminal. Your tap makes the hook return
+"Or type your own answer on the PC…" button that hands the question back to the terminal, and a red
+**Decline** button that denies the question outright (the agent is told you declined). Your tap makes the hook return
 `{"permissionDecision":"deny","permissionDecisionReason":"The user answered ... <answer>"}`, so the
 agent receives your answer as the tool result and carries on. No tap within WAIT_SEC: Copilot shows
 its normal question in the terminal. When this is active the read-only card from the notification
@@ -60,13 +61,13 @@ genuine replies. It needs no server. Copilot's hooks reference documents `additi
 and start a new Copilot session to pick it up. If the agent still ignores your answers, put the same
 sentence in your `AGENTS.md` or `.github/copilot-instructions.md`.
 
-### Experiment: `ANSWER_MODE=allow`
+### Option = allow, Decline = deny
 
-By default a tablet answer denies the question tool and carries the answer in the reason. Start the
-server with `ANSWER_MODE=allow` (PowerShell: `$env:ANSWER_MODE='allow'; node server.js`) to return an
-approval with the answer in the same reason field instead. This is untested: Copilot's docs don't say
-whether the reason is passed on with an allow, and the CLI will most likely still show its own question,
-because an allowed tool still runs. Try it once and see; unset it to go back to the default.
+Tapping an option approves the question tool and puts your answer in the reason field
+(`permissionDecision: "allow"`, or `behavior: "allow"` on the permission path). The red **Decline**
+button sends a real deny. Copilot's docs don't say whether the reason is passed on with an allow, and an
+allowed tool still runs, so the CLI may show its own question as well. If it does, answer there (or use
+"Or type your own answer on the PC…"). This is untested against a real session.
 
 ## Troubleshooting
 

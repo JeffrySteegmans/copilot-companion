@@ -40,6 +40,7 @@
   .choices { display: flex; flex-direction: column; gap: 10px; }
   .choices button { min-height: 72px; border: 1px solid var(--warn); background: #e0a52622; color: var(--text); border-radius: 14px; font-size: 22px; font-weight: 600; padding: 10px 16px; text-align: left; }
   .choices button:active { filter: brightness(1.3); }
+  .choices .declineq { min-height: 64px; border: 0; background: var(--no); color: #fff; font-size: 24px; font-weight: 700; }
   .choices .typeown { min-height: 56px; border: 1px dashed var(--mute); background: none; color: var(--mute); font-size: 18px; font-weight: 500; }
   footer { color: var(--mute); font-size: 13px; display: flex; gap: 14px; overflow: hidden; white-space: nowrap; }
   footer span b { font-weight: 600; }
@@ -153,6 +154,9 @@ function render() {
       f.textContent = p.display.allowFreeform ? 'Or type your own answer on the PC…' : 'Answer in the terminal instead';
       f.onclick = () => { box.querySelectorAll('button').forEach((x) => (x.disabled = true)); decide(p.id, 'skip'); };
       box.append(f);
+      const dn = document.createElement('button'); dn.className = 'declineq'; dn.textContent = 'Decline';
+      dn.onclick = () => { box.querySelectorAll('button').forEach((x) => (x.disabled = true)); dn.disabled = true; decide(p.id, 'decline'); };
+      box.append(dn);
       main.append(card, box);
       renderHist(); return;
     }
