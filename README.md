@@ -31,12 +31,15 @@ check which fields Copilot sends and add them to `describeNotice` in server.js.
 ## Answering Copilot's questions from the tablet (experimental)
 
 `hook.js ask` is registered as a `preToolUse` hook. It ignores every tool except `ask_user`. For
-that tool the tablet shows the question with a button per choice, a text box for free-form answers
-and "Answer in the terminal instead". Your tap makes the hook return
+that tool the tablet shows the question with a button per choice, and, when free-form is allowed, an
+"Or type your own answer on the PC…" button that hands the question back to the terminal. Your tap makes the hook return
 `{"permissionDecision":"deny","permissionDecisionReason":"The user answered ... <answer>"}`, so the
 agent receives your answer as the tool result and carries on. No tap within WAIT_SEC: Copilot shows
 its normal question in the terminal. When this is active the read-only card from the notification
 hook is replaced by the answerable one.
+
+The question is also recognised when it arrives as a permission request (`/hook`), so it never
+shows Approve / Decline. A tap is returned as `{"behavior":"deny","message":...}` there.
 
 This relies on details that could not be checked against Copilot's docs: the tool is named
 `ask_user`, its args contain `question` / `choices` / `allow_freeform`, and `preToolUse` accepts the
