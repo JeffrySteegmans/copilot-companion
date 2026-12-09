@@ -1,0 +1,10 @@
+{
+  "name": "copilot-tablet",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Approve or decline GitHub Copilot permission requests from a tablet",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=18" },
+  "dependencies": { "qrcode-terminal": "^0.12.0" }
+}
