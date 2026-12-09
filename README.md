@@ -13,9 +13,10 @@ Shows GitHub Copilot permission requests on a tablet with Approve / Decline butt
    The first run creates token.txt; hook.js reads the same file.
    A QR code is printed too: scan it with the tablet camera and open the link.
 3. Allow the port in Windows Firewall (private networks), default 4777.
-4. Copy copilot-hook.example.json to ~/.copilot/hooks/tablet-approval.json
-   (Windows: %USERPROFILE%\.copilot\hooks\) and fix the path to hook.js.
-   Use forward slashes and avoid spaces in the path.
+4. Install the hooks: `node install.js` (writes ~/.copilot/hooks/tablet-approval.json with the
+   right path; Windows: %USERPROFILE%\.copilot\hooks\). Options: `--dry-run` to preview,
+   `--uninstall` to remove, `--log` to record raw payloads, `--dir <path>` for another folder.
+   copilot-hook.example.json shows the same config if you prefer to copy it by hand.
 5. Tap "send test" on the tablet to check the page, then start Copilot CLI.
 
 ## Copilot questions (notification hook)
