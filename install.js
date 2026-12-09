@@ -41,6 +41,9 @@ const config = {
     preToolUse: [{ type: 'command', command: cmd('ask'), timeoutSec: 60 }],
     notification: [{ type: 'command', command: cmd('notify'), timeoutSec: 10 }],
     postToolUse: [{ type: 'command', command: cmd('done'), timeoutSec: 10 }],
+    sessionStart: [{ type: 'command', command: cmd('session start'), timeoutSec: 10 }],
+    sessionEnd: [{ type: 'command', command: cmd('session end'), timeoutSec: 10 }],
+    userPromptSubmitted: [{ type: 'command', command: cmd('session prompt'), timeoutSec: 10 }],
     postToolUseFailure: [{ type: 'command', command: cmd('done'), timeoutSec: 10 }],
   },
 };

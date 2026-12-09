@@ -32,6 +32,9 @@ const history = [];        // newest first
 const clients = new Set();
 const notices = [];        // informational cards (e.g. Copilot questions), newest first
 const NOTICE_TTL_MS = 10 * 60 * 1000;
+// Active Copilot sessions, seen through the hooks. Keyed by the session id when Copilot sends one, else by the folder.
+const sessions = new Map(); // key -> { id, cwd, name, startedAt, lastAt, lastTool, prompt }
+const SESSION_TTL_MS = 3 * 60 * 60 * 1000; // no hook for 3 hours: assume the session is gone
 
 function parseMaybeJson(v) {
   if (typeof v !== 'string') return v;
@@ -65,11 +68,39 @@ function pruneNotices() {
   for (let i = notices.length - 1; i >= 0; i--) if (notices[i].createdAt < cutoff) notices.splice(i, 1);
 }
 
+const sessionKey = (p) => String((p && (p.sessionId || p.session_id || p.conversationId)) || '') || 'cwd:' + ((p && p.cwd) || '');
+
+// Any hook call proves a session is alive. event: start | end | prompt | tool (default).
+function touchSession(p, event) {
+  if (!p || typeof p !== 'object') return;
+  const key = sessionKey(p), now = Date.now();
+  if (event === 'end') { if (sessions.delete(key)) broadcast(); return; }
+  let s = sessions.get(key);
+  if (!s) { s = { id: key, cwd: '', name: '', startedAt: now, lastAt: now, lastTool: '', prompt: '' }; sessions.set(key, s); }
+  s.lastAt = now;
+  if (p.cwd) { s.cwd = String(p.cwd); s.name = s.cwd.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || s.cwd; }
+  const tool = p.toolName || p.tool_name;
+  if (tool) s.lastTool = String(tool);
+  if (event === 'prompt') s.prompt = String(p.prompt || p.initialPrompt || p.userPrompt || '').replace(/\s+/g, ' ').slice(0, 120);
+  if (event === 'start' && !s.prompt) s.prompt = String(p.initialPrompt || '').replace(/\s+/g, ' ').slice(0, 120);
+  broadcast();
+}
+
+function sessionList() {
+  const cutoff = Date.now() - SESSION_TTL_MS;
+  for (const [k, s] of sessions) if (s.lastAt < cutoff) sessions.delete(k);
+  const waiting = new Set([...pending.values()].map((e) => sessionKey(e.display.raw)));
+  const asking = new Set(notices.filter((n) => n.type === 'question').map((n) => n.sessionId));
+  return [...sessions.values()].sort((a, b) => b.lastAt - a.lastAt)
+    .map((s) => ({ ...s, waiting: waiting.has(s.id), asking: asking.has(s.id) }));
+}
+
 function snapshot() {
   const now = Date.now();
   pruneNotices();
   return {
     now,
+    sessions: sessionList(),
     notices,
     pending: [...pending.values()].map(({ id, display, createdAt, expiresAt }) => ({ id, display, createdAt, expiresAt })),
     history: history.slice(0, 8),
@@ -198,7 +229,7 @@ function announceAsk(payload, res, via) {
   if (!dup) {
     // The notification hook may have shown the same question as a plain card: replace it.
     for (let i = notices.length - 1; i >= 0; i--) if (now - notices[i].createdAt < 15000 && notices[i].type === 'elicitation_dialog') notices.splice(i, 1);
-    notices.unshift({ id: crypto.randomUUID(), createdAt: now, type: 'question', title: questions.length > 1 ? `Copilot asks · ${questions.length} questions` : 'Copilot asks', message: question, choices, field, questions, cwd: d.cwd || '', hwnd, chain, canFocus: process.platform === 'win32' && !!comp.ppid });
+    notices.unshift({ id: crypto.randomUUID(), createdAt: now, type: 'question', sessionId: sessionKey(payload), title: questions.length > 1 ? `Copilot asks · ${questions.length} questions` : 'Copilot asks', message: question, choices, field, questions, cwd: d.cwd || '', hwnd, chain, canFocus: process.platform === 'win32' && !!comp.ppid });
     notices.length = Math.min(notices.length, 20);
     broadcast();
   } else if (hwnd && !dup.hwnd) { dup.hwnd = hwnd; dup.chain = chain; broadcast(); }
@@ -289,16 +320,26 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'POST' && url.pathname === '/hook') {
     const body = await readBody(req);
     let payload; try { payload = JSON.parse(body || '{}'); } catch { payload = { raw: body }; }
+    touchSession(payload, 'tool');
     return enqueue(payload, res);
   }
   if (req.method === 'POST' && url.pathname === '/ask') {
     const body = await readBody(req);
     let payload; try { payload = JSON.parse(body || '{}'); } catch { payload = { raw: body }; }
+    touchSession(payload, 'tool');
     return announceAsk(payload, res, 'pretool');
+  }
+  if (req.method === 'POST' && url.pathname === '/session') {
+    // Activity ping from any hook: keeps the session list on the tablet current.
+    const body = await readBody(req);
+    let payload; try { payload = JSON.parse(body || '{}'); } catch { payload = {}; }
+    touchSession(payload, String(payload._event || 'tool'));
+    return json(res, 200, {});
   }
   if (req.method === 'POST' && url.pathname === '/notify') {
     const body = await readBody(req);
     let payload; try { payload = JSON.parse(body || '{}'); } catch { payload = { raw: body }; }
+    touchSession(payload, 'tool');
     const n = describeNotice(payload);
     if (n.type === 'elicitation_dialog' && Date.now() - lastAskAt < 15000) return json(res, 200, {});
     notices.unshift({ id: crypto.randomUUID(), createdAt: Date.now(), ...n });
